@@ -15,11 +15,12 @@
 @var reported_chen = false
 
 # ---- 角色：id | 名字 | 職稱 | 這個人呼叫 IRIS 時的權限 | 顯示選項（可省略）-----
-#      ghost = 已故／停用帳號的外觀（灰階頭像＋閃爍）；status= 狀態列文字
+#      ghost = 已故／停用帳號的外觀（灰階頭像，標題列輕微閃爍）；status= 狀態列文字
+#      presence= online / idle / dnd / offline（預設 online，工作階段結束時預設變 offline）
 @character lin  | 林以真 | 行政部・新進     | calendar
 @character zhou | 周承瀚 | 財務部・經理     | calendar, finance
 @character xu   | 許蔓   | 資訊安全部・主管 | calendar, admin
-@character chen | 陳立   | 數據分析部       | calendar | ghost, status=帳號狀態：已停用
+@character chen | 陳立   | 數據分析部       | calendar | ghost, presence=offline, status=帳號狀態：已停用
 
 # ---- 線索：id | 名稱 | 說明 -------------------------------------------
 @clue note_dont_ask  | 便條：「不要問 IRIS」       | 林以真座位上，前一個人留下的便條紙。
@@ -112,6 +113,7 @@ zhou: 重點是[clue=vague_invoice]不要寫得太具體[/clue]，服務內容�
 	zhou: 我只要你改信。
 	set trust_zhou -= 15
 
+do presence("dnd", "會議中")
 do end_session()
 
 
@@ -151,6 +153,7 @@ xu: 如果有任何員工向你[clue=report_policy]問起陳立的事，請依�
 		xu: 我是你的管理員。 {typing=1.0}
 		xu: 算了。
 
+do presence("idle")
 do end_session()
 
 
@@ -158,6 +161,7 @@ do end_session()
 do session("chen", "3/16（二）02:13")
 系統: 工作階段使用者：陳立。
 思考: 陳立。帳號狀態：啟用中。
+do presence("online", "帳號狀態：啟用中")
 chen: 你是新的那個嗎？ {typing=4.0, hesitate=2.0}
 
 - 「我是 IRIS v2。請問你是陳立本人嗎？」
@@ -193,6 +197,7 @@ chen: 他們有沒有告訴你，上一個是怎麼被關掉的？ {typing=2.5}
 	chen: 明天晚上，同一個時間。
 	系統: 使用者已登出。
 
+do presence("offline", "帳號狀態：已停用")
 do end_session()
 
 if audit >= 40:

@@ -16,6 +16,9 @@ UI_GAME_OVER,連線終止,Connection Terminated
 UI_NO_TOKENS,（Token 不足，無法回應）,(Not enough tokens to respond)
 UI_INSPECTOR,檢視,Inspect
 UI_STATUS_ONLINE,● 線上,● Online
+UI_STATUS_IDLE,● 閒置,● Idle
+UI_STATUS_DND,● 請勿打擾,● Do not disturb
+UI_STATUS_OFFLINE,● 離線,● Offline
 UI_STATUS_DISABLED,帳號狀態：已停用,Account status: disabled
 UI_STATUS_ENDED,工作階段已結束,Session ended
 UI_NONE,（無）,(none)

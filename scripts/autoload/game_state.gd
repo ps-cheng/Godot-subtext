@@ -7,12 +7,14 @@ signal changed
 signal clue_found(id: String)
 signal hypothesis_formed(id: String)
 signal audit_limit_reached
+signal presence_changed(char_id: String)
 
 const DEFAULT_LOCALE := "zh_TW"
 const AUDIT_LIMIT := 100
 const MARK_MISS_COST := 5
 const INFER_FAIL_COST := 10
 const FILE_OPEN_COST := 15
+const PRESENCE_STATES := ["online", "idle", "dnd", "offline"]
 
 var locale := DEFAULT_LOCALE
 var text_speed := 1.0  # multiplier for typing delays (smaller = faster)
@@ -25,6 +27,9 @@ var hypotheses := {}   # id -> true
 var opened_files := {} # id -> true
 var current_character := {}
 var session_perms: Array = []
+## Discord-like presence per character id: {state, text, explicit}.
+## explicit = a `do presence(...)` was issued this session (then ending the session keeps it).
+var presence := {}
 
 
 func _ready() -> void:
@@ -48,6 +53,7 @@ func reset(new_defs: Dictionary) -> void:
 	opened_files.clear()
 	current_character = {}
 	session_perms = []
+	presence.clear()
 	for k in defs.get("vars", {}):
 		var e := Expression.new()
 		if e.parse(defs.vars[k]) == OK:
@@ -134,7 +140,51 @@ func begin_session(char_id: String, extra_opts: Dictionary = {}) -> void:
 	o.merge(extra_opts, true)
 	current_character["opts"] = o
 	session_perms = current_character.perms.duplicate()
+	# default presence: @character / session option `presence=`, else online
+	var ps := String(o.get("presence", "online"))
+	presence[String(char_id)] = {
+		"state": ps if PRESENCE_STATES.has(ps) else "online",
+		"text": String(o.get("status", "")),
+		"explicit": false,
+	}
+	presence_changed.emit(String(char_id))
 	changed.emit()
+
+
+## Presence of a character: {state, text} ("text" empty = use the state's default label).
+func presence_of(char_id: String) -> Dictionary:
+	var p: Dictionary = presence.get(char_id, {})
+	if p.is_empty():
+		return {"state": "offline", "text": ""}
+	return {"state": p.state, "text": p.text}
+
+
+## Returns false for an unknown state. `text` empty = the state's default label.
+func set_presence(char_id: String, state: String, text := "") -> bool:
+	if not PRESENCE_STATES.has(state):
+		return false
+	presence[char_id] = {"state": state, "text": text, "explicit": true}
+	presence_changed.emit(char_id)
+	return true
+
+
+## Only the status text (do status(...)). "" restores the character's own `status=` option.
+func set_presence_text(char_id: String, text: String) -> void:
+	var p: Dictionary = presence.get(char_id, {"state": "online", "text": "", "explicit": false})
+	if text == "":
+		text = String(current_character.get("opts", {}).get("status", "")) if current_character.get("id", "") == char_id else ""
+	p.text = text
+	presence[char_id] = p
+	presence_changed.emit(char_id)
+
+
+## The session ended: unless the script set presence itself, the caller goes offline.
+func end_session_presence(char_id: String) -> void:
+	var p: Dictionary = presence.get(char_id, {})
+	if p.is_empty() or p.get("explicit", false):
+		return
+	presence[char_id] = {"state": "offline", "text": "", "explicit": false}
+	presence_changed.emit(char_id)
 
 
 func has_perm(p: String) -> bool:

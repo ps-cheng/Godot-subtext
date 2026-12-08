@@ -271,11 +271,27 @@ func time(time_text: String) -> void:
 
 ## Sets the status line under the caller's name. "" restores the default.
 func status(status_text := "") -> void:
+	if not gs.current_character.is_empty():
+		gs.set_presence_text(String(gs.current_character.id), status_text)
 	status_changed.emit(status_text)
+
+
+## Discord-like presence: state = online | idle | dnd | offline, status_text = custom
+## status ("" = the state's default label), char_id = whose (default: the current caller).
+## Non-blocking. Examples: do presence("online")  /  do presence("dnd", "會議中")
+func presence(state: String, status_text := "", char_id := "") -> void:
+	var id := char_id if char_id != "" else String(gs.current_character.get("id", ""))
+	if id == "" or not data.defs.characters.has(id):
+		_error("presence：未定義的角色「%s」" % id)
+		return
+	if not gs.set_presence(id, state, status_text):
+		_error("presence：狀態必須是 online / idle / dnd / offline，不是「%s」" % state)
 
 
 func end_session() -> void:
 	_blocked = true
+	if not gs.current_character.is_empty():
+		gs.end_session_presence(String(gs.current_character.id))
 	session_ended.emit()
 
 

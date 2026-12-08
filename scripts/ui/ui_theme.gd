@@ -28,6 +28,24 @@ const AVATAR_COLORS := [
 ]
 const GHOST_GREY := Color("55595f")  # "deceased / disabled" account look
 
+## Presence dot colors (Discord-like). States: online, idle, dnd, offline.
+const PRESENCE_ONLINE := Color("4cc38a")   # green
+const PRESENCE_IDLE := Color("e0b84a")     # yellow
+const PRESENCE_DND := Color("e05a5a")      # red
+const PRESENCE_OFFLINE := Color("6b7480")  # grey
+
+
+static func presence_color(state: String) -> Color:
+	match state:
+		"online":
+			return PRESENCE_ONLINE
+		"idle":
+			return PRESENCE_IDLE
+		"dnd":
+			return PRESENCE_DND
+		_:
+			return PRESENCE_OFFLINE
+
 # ---------------------------------------------------------------- fonts
 # ONE place for fonts. To swap a font: drop the file into assets/fonts/ and
 # change the path below (or just overwrite the file). If a file is missing or

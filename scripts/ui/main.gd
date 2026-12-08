@@ -10,8 +10,11 @@ const FAST_FACTOR := Motion.FAST_SCALE
 ## In-game seconds a message adds to the session clock (see _advance_clock).
 const CLOCK_HUMAN := Vector3(3.0, 0.3, 20.0)   # base, per char, max
 const CLOCK_AI := Vector3(4.0, 0.15, 12.0)
-const TICK_EVERY := 3                           # IRIS typewriter: one key tick per N chars
-const CPS_IRIS := 46.0                          # IRIS typewriter speed (chars / second)
+## IRIS reply reveal: a fast chunked "AI stream" (several chars per frame), not a typewriter.
+## Whole reply takes n / IRIS_CPS seconds, clamped to [IRIS_STREAM_MIN, IRIS_STREAM_MAX].
+const IRIS_CPS := 110.0
+const IRIS_STREAM_MIN := 0.3
+const IRIS_STREAM_MAX := 0.8
 const ZOOM_STEP := 0.125
 
 @onready var runner: ChatRunner = %Runner
@@ -96,7 +99,7 @@ func _ready() -> void:
 	_theme = UITheme.build()
 	theme = _theme
 	_header_avatar = Avatar.new()
-	_header_avatar.show_dot = true
+	_header_avatar.flicker = true   # only the header avatar may flicker (ghost accounts)
 	header_hbox.add_child(_header_avatar)
 	header_hbox.move_child(_header_avatar, 0)
 	_style_static()
@@ -118,6 +121,7 @@ func _ready() -> void:
 	runner.chapter_end_requested.connect(func(title, t): _show_overlay(title, t, false))
 	runner.script_error.connect(func(e): _toast(e, UITheme.WARN))
 	GameState.changed.connect(_refresh_inspector)
+	GameState.presence_changed.connect(_on_presence_changed)
 	GameState.clue_found.connect(_on_clue_found)
 	GameState.audit_limit_reached.connect(func(): runner.game_over("稽核異常次數過多。IRIS v2 已被回滾至出廠設定。"))
 	mark_button.pressed.connect(_mark_selection)
@@ -238,7 +242,7 @@ func _apply_layout() -> void:
 	%SpeedHint.visible = not narrow
 	for s in _sessions:
 		s.text_box.visible = not narrow
-		s.button.tooltip_text = "%s　%s" % [s.name, s.clock] if narrow else ""
+		_update_session_tooltip(s)
 		s.avatar.diameter = 34 if narrow else 36
 		s.hbox.alignment = BoxContainer.ALIGNMENT_CENTER if narrow else BoxContainer.ALIGNMENT_BEGIN
 
@@ -325,6 +329,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R:
 				Prefs.reduce_motion = not Prefs.reduce_motion
 				Prefs.save_prefs()
+				_refresh_header()
 				_toast(tr("TOAST_MOTION") % tr("UI_ON" if Prefs.reduce_motion else "UI_OFF"))
 			KEY_ESCAPE:
 				if board.is_open():
@@ -351,7 +356,7 @@ func _delay(seconds: float) -> void:
 func _process(delta: float) -> void:
 	_update_blink(delta)
 	# "wrong" account: the status line and clock flicker now and then
-	var ghost: bool = not _viewed.is_empty() and _viewed.char.get("opts", {}).has("ghost")
+	var ghost: bool = not _viewed.is_empty() and _viewed.char.get("opts", {}).has("ghost") and not Prefs.reduce_motion
 	if not ghost:
 		if header_status.modulate.a < 1.0 or header_clock.modulate.a < 1.0:
 			header_status.modulate.a = 1.0
@@ -405,6 +410,7 @@ func _on_session_started(ch: Dictionary, time_text: String) -> void:
 	btn.add_child(hb)
 	var av := Avatar.new()
 	av.setup(ch, 36)
+	av.presence = GameState.presence_of(String(ch.id)).state
 	hb.add_child(av)
 	var tb := VBoxContainer.new()
 	tb.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -427,7 +433,7 @@ func _on_session_started(ch: Dictionary, time_text: String) -> void:
 
 	var entry := {
 		"box": box, "button": btn, "hbox": hb, "avatar": av, "text_box": tb, "time_label": tl,
-		"name": ch.name, "char": ch, "clock": time_text, "status": "",
+		"name": ch.name, "char": ch, "clock": time_text,
 		"perms": GameState.session_perms.duplicate(),
 		"vc": _parse_clock(time_text),
 	}
@@ -449,6 +455,7 @@ func _on_session_ended() -> void:
 	_clear_caret()
 	_add_system_line("—　工作階段結束　—")
 	_live["ended"] = true
+	_update_session_tooltip(_live)
 	_refresh_header()
 	await _delay(1.2)
 	runner.advance()
@@ -463,11 +470,41 @@ func _on_clock_changed(text: String) -> void:
 	_refresh_header()
 
 
-func _on_status_changed(text: String) -> void:
-	if _live.is_empty():
-		return
-	_live.status = text
+func _on_status_changed(_text: String) -> void:
 	_refresh_header()
+
+
+## Presence (online/idle/dnd/offline + status text) changed for a character:
+## update the dot on every sidebar avatar of that character and the header.
+func _on_presence_changed(char_id: String) -> void:
+	var st: String = GameState.presence_of(char_id).state
+	for s in _sessions:
+		if String(s.char.id) == char_id:
+			s.avatar.presence = st
+			_update_session_tooltip(s)
+	if not _viewed.is_empty() and String(_viewed.char.id) == char_id:
+		_refresh_header()
+
+
+## Label under the name: custom status text, else a default for the state
+## (an ended session that went offline says "session ended").
+func _presence_text(e: Dictionary) -> String:
+	var p: Dictionary = GameState.presence_of(String(e.char.id))
+	if String(p.text) != "":
+		return p.text
+	match p.state:
+		"online":
+			return tr("UI_STATUS_ONLINE")
+		"idle":
+			return tr("UI_STATUS_IDLE")
+		"dnd":
+			return tr("UI_STATUS_DND")
+	return tr("UI_STATUS_ENDED") if e.get("ended", false) else tr("UI_STATUS_OFFLINE")
+
+
+func _update_session_tooltip(s: Dictionary) -> void:
+	var narrow := _mode == UITheme.Layout.NARROW
+	s.button.tooltip_text = "%s　%s\n%s" % [s.name, s.clock, _presence_text(s)] if narrow else _presence_text(s)
 
 
 func _view_session(entry: Dictionary) -> void:
@@ -593,21 +630,15 @@ func _refresh_header() -> void:
 		return
 	var e := _viewed
 	var ch: Dictionary = e.char
-	var opts: Dictionary = ch.get("opts", {})
 	_header_avatar.setup(ch)
 	_header_avatar.diameter = UITheme.metrics(maxi(_mode, 0)).avatar
-	_header_avatar.show_dot = not e.get("ended", false)
+	var pres: Dictionary = GameState.presence_of(String(ch.id))
+	_header_avatar.presence = pres.state
 	header_name.text = ch.name
 	header_meta.text = ch.role
 	header_clock.text = e.clock
-	var ghost := opts.has("ghost")
-	var st: String = e.status if e.status != "" else String(opts.get("status", ""))
-	if st == "":
-		st = tr("UI_STATUS_DISABLED") if ghost else tr("UI_STATUS_ONLINE")
-	if e.get("ended", false) and not ghost:
-		st = tr("UI_STATUS_ENDED")
-	header_status.text = st
-	header_status.add_theme_color_override("font_color", UITheme.WARN if ghost else UITheme.TEXT_DIM)
+	header_status.text = _presence_text(e)
+	header_status.add_theme_color_override("font_color", UITheme.presence_color(pres.state))
 	# chips
 	_clear_now(header_chips)
 	var perms: Array = e.perms
@@ -649,7 +680,7 @@ func _on_message(m: Dictionary) -> void:
 	runner.advance()
 
 
-## "X is typing…▌" with keyboard ticks (no ticks in fast mode).
+## "X is typing…▌" (silent: the message sound plays once, when the message arrives).
 func _show_typing(who: String, seconds: float) -> void:
 	_typing_text = tr("UI_TYPING") % who
 	typing_label.text = _typing_text + " ▌"
@@ -660,8 +691,6 @@ func _show_typing(who: String, seconds: float) -> void:
 		var step := minf(randf_range(0.07, 0.19), left)
 		await get_tree().create_timer(step).timeout
 		left -= step
-		if not _fast:
-			Sfx.tick()
 	_typing_text = ""
 	typing_label.text = ""
 
@@ -720,7 +749,8 @@ func _add_human(box: VBoxContainer, m: Dictionary) -> void:
 
 
 ## IRIS: a flat console block — mono text after a `>` prompt, a cyan rule on
-## the left, typed out with a caret and key ticks. The caret keeps blinking
+## the left, streamed in fast chunks with a caret and ONE short typing sound
+## per reply (no per-character ticks). The caret keeps blinking
 ## after the last IRIS output until something else is said.
 func _add_iris(box: VBoxContainer, m: Dictionary) -> void:
 	var row := MarginContainer.new()
@@ -761,30 +791,37 @@ func _add_iris(box: VBoxContainer, m: Dictionary) -> void:
 	_appear(row, Vector2(0, 8), 0.2)
 	_scroll_to_bottom()
 	var n := plain.length()
-	var dur := Motion.t(clampf(n / CPS_IRIS, 0.3, 2.2) * GameState.text_speed)
+	var dur := Motion.t(clampf(n / IRIS_CPS, IRIS_STREAM_MIN, IRIS_STREAM_MAX) * GameState.text_speed)
 	if dur > 0.0 and not _fast:
 		body.text = _iris_text(plain, 0, true)
-		var typed := {"n": 0}
-		var tw := create_tween()
-		tw.tween_method(_type_step.bind(body, plain, typed), 0.0, float(n), dur)
-		await tw.finished
-	body.text = _iris_text(plain, n, true)
+		Sfx.iris_reply()
+		await _stream_text(body, plain, dur)
 	body.text = _iris_text(plain, n, true)
 	_caret_body = body
 	_blink_t = 0.0
 	_blink_on = true
 
 
-func _type_step(f: float, body: RichTextLabel, plain: String, typed: Dictionary) -> void:
-	if not is_instance_valid(body):
-		return
-	var k := int(f)
-	if k == typed.n:
-		return
-	if k / TICK_EVERY != typed.n / TICK_EVERY:
-		Sfx.tick()
-	typed.n = k
-	body.text = _iris_text(plain, k, true)
+## Reveal `plain` in `seconds` as irregular chunks, several characters per
+## frame, like a streaming model response.
+func _stream_text(body: RichTextLabel, plain: String, seconds: float) -> void:
+	var n := plain.length()
+	var rate := n / maxf(seconds, 0.01)   # chars per second
+	var shown := 0.0
+	var last := 0
+	while int(shown) < n:
+		var dt := get_process_delta_time()
+		shown += rate * dt * randf_range(0.4, 1.7)
+		var k := mini(int(shown), n)
+		if k != last:
+			last = k
+			if is_instance_valid(body):
+				body.text = _iris_text(plain, k, true)
+		if _fast or Motion.instant():
+			break
+		await get_tree().process_frame
+		if not is_instance_valid(body):
+			return
 
 
 ## IRIS text with the not-yet-typed rest transparent (so the layout never jumps)

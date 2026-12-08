@@ -2,12 +2,22 @@ class_name Avatar
 extends Control
 ## Round avatar with an initial. Color comes from the character id (stable) or
 ## an explicit `color` option. In `ghost` mode (e.g. a deceased employee's
-## account that is still "online") it is desaturated and subtly flickers.
+## account that is still "online") it is desaturated; it only FLICKERS when
+## `flicker` is on (the header avatar), never in the sidebar.
+## `presence` ("online"|"idle"|"dnd"|"offline"|"") draws the status dot.
 
 var initial := "?"
 var base_color := UITheme.ACCENT_DIM
 var ghost := false
-var show_dot := false
+var flicker := false:       # animate the ghost look (header only)
+	set(v):
+		flicker = v
+		_sync_process()
+var presence := "":         # "" = no dot
+	set(v):
+		if v != presence:
+			presence = v
+			queue_redraw()
 var diameter := 44.0:
 	set(v):
 		diameter = v
@@ -18,6 +28,22 @@ var _t := 0.0
 var _next_glitch := 2.0
 var _glitch := 0.0
 var _glitch_dx := 0.0
+
+
+func _ready() -> void:
+	# Godot turns _process on by itself when a script defines it; undo that for
+	# every avatar that is not an animated ghost (this was the sidebar flicker).
+	_sync_process()
+
+
+func _sync_process() -> void:
+	var on := ghost and flicker and not Prefs.reduce_motion
+	set_process(on)
+	if not on:
+		_glitch = 0.0
+		_glitch_dx = 0.0
+		self_modulate = Color.WHITE
+		queue_redraw()
 
 
 func _init() -> void:
@@ -39,9 +65,7 @@ func setup(ch: Dictionary, size_px: float = -1.0) -> void:
 		base_color = color_for(String(ch.get("id", nm)))
 	if size_px > 0:
 		diameter = size_px
-	set_process(ghost)
-	if not ghost:
-		self_modulate = Color.WHITE
+	_sync_process()
 	queue_redraw()
 
 
@@ -58,6 +82,9 @@ static func color_for(id: String) -> Color:
 
 
 func _process(delta: float) -> void:
+	if Prefs.reduce_motion:
+		_sync_process()
+		return
 	_t += delta
 	var a := 0.82 + 0.06 * sin(_t * 2.3)
 	if _glitch > 0.0:
@@ -95,7 +122,16 @@ func _draw() -> void:
 	var asc := font.get_ascent(fs)
 	var desc := font.get_descent(fs)
 	draw_string(font, Vector2(c.x - r, c.y + (asc - desc) * 0.5), initial, HORIZONTAL_ALIGNMENT_CENTER, diameter, fs, fg)
-	if show_dot:
-		var dp := Vector2(size.x * 0.5 + r * 0.72, size.y * 0.5 + r * 0.72)
-		draw_circle(dp, maxf(4.0, diameter * 0.12) + 2.0, UITheme.PANEL_2)
-		draw_circle(dp, maxf(4.0, diameter * 0.12), UITheme.ACCENT)
+	if presence != "":
+		var dr := maxf(4.5, diameter * 0.15)
+		var dp := Vector2(c.x + r * 0.72, c.y + r * 0.72)
+		draw_circle(dp, dr + 2.0, UITheme.PANEL_2)
+		draw_circle(dp, dr, UITheme.presence_color(presence))
+		# shape cue besides colour: dnd = bar, offline = hollow, idle = notch
+		match presence:
+			"dnd":
+				draw_rect(Rect2(dp.x - dr * 0.55, dp.y - dr * 0.16, dr * 1.1, dr * 0.32), UITheme.PANEL_2)
+			"offline":
+				draw_circle(dp, dr * 0.45, UITheme.PANEL_2)
+			"idle":
+				draw_circle(dp + Vector2(-dr * 0.35, -dr * 0.35), dr * 0.5, UITheme.PANEL_2)
