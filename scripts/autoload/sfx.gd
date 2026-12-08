@@ -1,24 +1,47 @@
 extends Node
-## Procedural sound (autoload "Sfx"). Nothing is downloaded or recorded: every
-## sound is synthesized into an AudioStreamWAV in code at startup.
-## Cold and subtle by design — keep gains low. Tune everything with the consts.
+## Sound (autoload "Sfx").
+##
+## Every sound has a NAME. By default it is synthesized in code at startup
+## (soft sine/bell tones, low-passed, no harsh waveforms). If a file named
+##   assets/sfx/<name>.wav   (or .ogg / .mp3)
+## exists, it REPLACES the synthesized sound — drop real recordings in and
+## nothing else needs to change. Names + details: docs/UI說明.md「音效」.
+##
+## Density rule: nothing fires rapidly. Each sound has a minimum gap
+## (MIN_GAP), so repeated calls inside that gap are dropped.
 ##
 ## Buses (created at runtime): Master -> "SFX", "Ambient".
 ## M toggles mute (see Prefs.muted). Master volume: MASTER_DB.
 
 const MASTER_DB := -4.0       # master volume
-const SFX_DB := -8.0
+const SFX_DB := -9.0
 const AMBIENT_DB := -30.0     # low hum, barely there
 const RATE := 44100
 const AMBIENT_RATE := 22050
 const AMBIENT_SECONDS := 4    # loop length; hum frequencies are multiples of 1/4 Hz so it loops seamlessly
 const POOL := 6
 
+## Folder searched for replacement files (a test can point it elsewhere).
+var override_dir := "res://assets/sfx/"
+const OVERRIDE_EXTS := ["wav", "ogg", "mp3"]
+
+## Per-sound volume offset (dB, on top of the SFX bus).
+const VOLUME_DB := {
+	"notify": -2.0, "iris_reply": -6.0, "click": -8.0,
+	"error": -3.0, "clue": -3.0, "success": -3.0,
+}
+## Minimum seconds between two plays of the same sound.
+const MIN_GAP := {
+	"notify": 0.45, "iris_reply": 0.5, "click": 0.06,
+	"error": 0.4, "clue": 0.4, "success": 0.5,
+}
+
 var _streams := {}
+var _source := {}             # sound name -> "synth" or the replacement file path
 var _pool: Array[AudioStreamPlayer] = []
 var _next := 0
 var _ambient: AudioStreamPlayer
-var _last_tick := 0
+var _last_play := {}          # sound name -> msec of the last accepted play
 var _bus_sfx := -1
 var _bus_amb := -1
 
@@ -58,30 +81,30 @@ func _ensure_bus(bus_name: String, db: float) -> int:
 
 # ---------------------------------------------------------------- public API
 
-func tick() -> void:
-	## One typewriter key. Rotates through 3 variants, pitch-jittered.
-	_last_tick = (_last_tick + 1 + randi() % 2) % 3
-	_play("tick%d" % _last_tick, randf_range(-3.0, 0.0), randf_range(0.9, 1.12))
-
-
+## A human message arrived: one short, pleasant "SMS received" chime.
 func notify() -> void:
-	_play("notify", 0.0)
+	_play("notify")
+
+
+## IRIS replied: one short burst of soft key taps (played once per reply).
+func iris_reply() -> void:
+	_play("iris_reply")
 
 
 func click() -> void:
-	_play("click", -2.0)
+	_play("click")
 
 
 func error() -> void:
-	_play("error", 0.0)
+	_play("error")
 
 
 func clue() -> void:
-	_play("clue", -1.0)
+	_play("clue")
 
 
 func success() -> void:
-	_play("success", 0.0)
+	_play("success")
 
 
 func start_ambient() -> void:
@@ -108,46 +131,121 @@ func toggle_mute() -> bool:
 	return Prefs.muted
 
 
-## Names of the synthesized sounds (for tests).
+## Names of all sounds (each can be replaced by assets/sfx/<name>.wav|ogg).
 func sound_names() -> Array:
 	return _streams.keys()
 
 
-func stream(sound_name: String) -> AudioStreamWAV:
+func stream(sound_name: String) -> AudioStream:
 	return _streams.get(sound_name)
+
+
+## "synth", or the path of the replacement file in use.
+func source_of(sound_name: String) -> String:
+	return _source.get(sound_name, "")
+
+
+## Re-scan override_dir (e.g. after changing it). Returns the replaced names.
+func reload_overrides() -> Array:
+	var replaced := []
+	for n in _streams.keys():
+		var res := _find_override(n)
+		if res.stream != null:
+			_streams[n] = res.stream
+			_source[n] = res.path
+			replaced.append(n)
+	if _ambient != null:
+		var was_playing := _ambient.playing
+		_ambient.stream = _streams["hum"]
+		if was_playing:
+			_ambient.play()
+	return replaced
 
 
 func _apply_mute() -> void:
 	AudioServer.set_bus_mute(0, Prefs.muted)
 
 
-func _play(sound_name: String, db := 0.0, pitch := 1.0) -> void:
+func _play(sound_name: String, extra_db := 0.0) -> bool:
 	if Prefs.muted or _pool.is_empty() or not _streams.has(sound_name):
-		return
+		return false
+	var now := Time.get_ticks_msec()
+	var gap: float = MIN_GAP.get(sound_name, 0.05)
+	if now - int(_last_play.get(sound_name, -100000)) < int(gap * 1000.0):
+		return false
+	_last_play[sound_name] = now
 	var p := _pool[_next]
 	_next = (_next + 1) % _pool.size()
 	p.stream = _streams[sound_name]
-	p.volume_db = db
-	p.pitch_scale = pitch
+	p.volume_db = float(VOLUME_DB.get(sound_name, 0.0)) + extra_db
+	p.pitch_scale = 1.0
 	p.play()
+	return true
+
+
+# ---------------------------------------------------------------- file overrides
+
+func _find_override(sound_name: String) -> Dictionary:
+	for ext in OVERRIDE_EXTS:
+		var path: String = override_dir.path_join("%s.%s" % [sound_name, ext])
+		var s: AudioStream = null
+		if ResourceLoader.exists(path):
+			s = load(path) as AudioStream
+		if s == null and FileAccess.file_exists(path):
+			s = _load_raw(path, ext)   # not imported by the editor yet
+		if s != null:
+			_loop_if_ambient(sound_name, s)
+			return {"stream": s, "path": path}
+	return {"stream": null, "path": ""}
+
+
+func _load_raw(path: String, ext: String) -> AudioStream:
+	match ext:
+		"wav":
+			return AudioStreamWAV.load_from_file(path)
+		"ogg":
+			return AudioStreamOggVorbis.load_from_file(path)
+		"mp3":
+			return AudioStreamMP3.load_from_file(path)
+	return null
+
+
+func _loop_if_ambient(sound_name: String, s: AudioStream) -> void:
+	if sound_name != "hum":
+		return
+	if s is AudioStreamWAV:
+		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		s.loop_begin = 0
+		s.loop_end = (s.data.size() / 2) if s.format == AudioStreamWAV.FORMAT_16_BITS else s.data.size()
+	elif s is AudioStreamOggVorbis or s is AudioStreamMP3:
+		s.loop = true
 
 
 # ---------------------------------------------------------------- synthesis
 
 func _build_streams() -> void:
-	# keyboard ticks: a click of high-passed noise + a small low thump
-	_streams["tick0"] = _make(_tick(0.020, 2600.0, 150.0, 11), RATE)
-	_streams["tick1"] = _make(_tick(0.022, 2100.0, 130.0, 23), RATE)
-	_streams["tick2"] = _make(_tick(0.018, 3200.0, 170.0, 37), RATE)
-	# new message: two soft sine notes, a fifth apart (hollow, cold)
-	_streams["notify"] = _make(_notes([[660.0, 0.0, 0.16], [990.0, 0.09, 0.20]], 0.30, 0.28), RATE)
-	_streams["click"] = _make(_tick(0.012, 1500.0, 900.0, 5, 0.55), RATE)
-	# error: two falling low notes, slightly detuned for an uneasy beat
-	_streams["error"] = _make(_notes([[233.0, 0.0, 0.14], [174.6, 0.11, 0.20]], 0.34, 0.40, 1.012), RATE)
-	# clue found / hypothesis formed: rising fifth / short arpeggio
-	_streams["clue"] = _make(_notes([[440.0, 0.0, 0.14], [660.0, 0.07, 0.22]], 0.32, 0.26), RATE)
-	_streams["success"] = _make(_notes([[440.0, 0.0, 0.16], [660.0, 0.08, 0.18], [880.0, 0.16, 0.30]], 0.50, 0.26), RATE)
+	# single soft key taps (the building blocks of "iris_reply")
+	var taps: Array[PackedFloat32Array] = [
+		_key_tap(0.045, 2400.0, 170.0, 11),
+		_key_tap(0.045, 2000.0, 150.0, 23),
+		_key_tap(0.045, 2800.0, 190.0, 37),
+	]
+	for i in 3:
+		_streams["tick%d" % i] = _make(taps[i], RATE)
+	# human message: two soft bell notes, rising (G5 -> D6), like a gentle SMS chime
+	_streams["notify"] = _make(_bells([[784.0, 0.0, 0.10], [1174.7, 0.11, 0.17]], 0.42, 0.55, 5200.0), RATE)
+	# IRIS reply: ~0.4 s of key taps, irregular rhythm, fading out
+	_streams["iris_reply"] = _make(_typing_burst(taps), RATE)
+	_streams["click"] = _make(_soft_click(), RATE)
+	# error: two low falling notes, rounded (low-passed, no buzz)
+	_streams["error"] = _make(_bells([[233.1, 0.0, 0.12], [174.6, 0.12, 0.18]], 0.46, 0.5, 1800.0, 0.0), RATE)
+	# clue / success: gentle rising chimes
+	_streams["clue"] = _make(_bells([[523.3, 0.0, 0.10], [784.0, 0.09, 0.20]], 0.50, 0.5, 4500.0), RATE)
+	_streams["success"] = _make(_bells([[523.3, 0.0, 0.12], [659.3, 0.09, 0.12], [784.0, 0.18, 0.26]], 0.70, 0.5, 4500.0), RATE)
 	_streams["hum"] = _hum()
+	for n in _streams.keys():
+		_source[n] = "synth"
+	reload_overrides()
 
 
 func _make(samples: PackedFloat32Array, rate: int) -> AudioStreamWAV:
@@ -163,27 +261,83 @@ func _make(samples: PackedFloat32Array, rate: int) -> AudioStreamWAV:
 	return w
 
 
-func _tick(length: float, hp_hz: float, thump_hz: float, seed_value: int, gain := 0.5) -> PackedFloat32Array:
+## One-pole low-pass, in place.
+func _lowpass(x: PackedFloat32Array, cutoff: float, rate := RATE) -> void:
+	var a := 1.0 - exp(-TAU * cutoff / rate)
+	var y := 0.0
+	for i in x.size():
+		y += a * (x[i] - y)
+		x[i] = y
+
+
+## Fade the tail so nothing ends on a click.
+func _fade_tail(x: PackedFloat32Array, seconds := 0.012) -> void:
+	var fade := mini(x.size(), int(seconds * RATE))
+	for i in fade:
+		x[x.size() - 1 - i] *= float(i) / fade
+
+
+## A soft key tap: low-passed noise burst + a rounded low thump. No hard edges.
+func _key_tap(length: float, noise_hz: float, thump_hz: float, seed_value: int) -> PackedFloat32Array:
 	var n := int(length * RATE)
 	var out := PackedFloat32Array()
 	out.resize(n)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
-	var prev := 0.0
+	var noise := PackedFloat32Array()
+	noise.resize(n)
+	for i in n:
+		noise[i] = rng.randf_range(-1.0, 1.0)
+	_lowpass(noise, noise_hz)
+	_lowpass(noise, noise_hz)
 	for i in n:
 		var t := float(i) / RATE
-		var noise := rng.randf_range(-1.0, 1.0)
-		var hp := noise - prev  # crude high-pass: differentiate
-		prev = noise
-		var env := exp(-t / (length * 0.22))
-		var thump := sin(TAU * thump_hz * t) * exp(-t / (length * 0.4)) * 0.6
-		var ring := sin(TAU * hp_hz * t) * exp(-t / (length * 0.3)) * 0.35
-		out[i] = (hp * 0.5 * env + thump + ring) * gain
+		var att := minf(1.0, t / 0.0015)
+		var env_n := att * exp(-t / 0.006)
+		var env_t := att * exp(-t / 0.012)
+		out[i] = noise[i] * env_n * 0.9 + sin(TAU * thump_hz * t) * env_t * 0.45
+	_fade_tail(out, 0.008)
 	return out
 
 
-## notes: [[freq, start_s, decay_s]] summed; soft 4 ms attack, exponential decay.
-func _notes(notes: Array, length: float, gain: float, detune := 1.0) -> PackedFloat32Array:
+## Taps scheduled with a fixed irregular rhythm (deterministic), growing then fading.
+func _typing_burst(taps: Array[PackedFloat32Array]) -> PackedFloat32Array:
+	var times := [0.0, 0.055, 0.10, 0.165, 0.21, 0.275, 0.32, 0.395]
+	var amps := [0.7, 0.85, 0.75, 1.0, 0.8, 0.9, 0.6, 0.45]
+	var order := [0, 1, 2, 1, 0, 2, 1, 0]
+	var n := int(0.5 * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for k in times.size():
+		var tap := taps[order[k]]
+		var i0 := int(float(times[k]) * RATE)
+		for i in tap.size():
+			if i0 + i < n:
+				out[i0 + i] += tap[i] * float(amps[k]) * 0.8
+	_lowpass(out, 4200.0)
+	_fade_tail(out, 0.02)
+	return out
+
+
+## Short, round UI tap: a quick falling sine "blip", barely audible.
+func _soft_click() -> PackedFloat32Array:
+	var n := int(0.03 * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var ph := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var f := 520.0 + 380.0 * exp(-t / 0.006)
+		ph += TAU * f / RATE
+		out[i] = sin(ph) * minf(1.0, t / 0.002) * exp(-t / 0.008) * 0.55
+	_fade_tail(out, 0.006)
+	return out
+
+
+## Soft bell/marimba-like notes summed: notes = [[freq, start_s, decay_s]].
+## sine + quiet octave (fast decay) + quiet inharmonic partial (bell colour);
+## 8 ms attack, exponential decay, then low-passed at `cutoff`.
+func _bells(notes: Array, length: float, gain: float, cutoff: float, bell := 0.06) -> PackedFloat32Array:
 	var n := int(length * RATE)
 	var out := PackedFloat32Array()
 	out.resize(n)
@@ -194,18 +348,17 @@ func _notes(notes: Array, length: float, gain: float, detune := 1.0) -> PackedFl
 		var i0 := int(start * RATE)
 		for i in range(i0, n):
 			var t := float(i - i0) / RATE
-			var att := minf(1.0, t / 0.004)
+			var att := minf(1.0, t / 0.008)
+			att = att * att * (3.0 - 2.0 * att)   # smoothstep
 			var env := att * exp(-t / decay)
-			if env < 0.001:
+			if env < 0.0008:
 				break
-			var s := sin(TAU * f * t) + 0.25 * sin(TAU * f * 2.0 * t) * exp(-t / (decay * 0.5))
-			if detune != 1.0:
-				s += 0.6 * sin(TAU * f * detune * t)
+			var s := sin(TAU * f * t) \
+				+ 0.20 * sin(TAU * f * 2.0 * t) * exp(-t / (decay * 0.5)) \
+				+ bell * sin(TAU * f * 2.76 * t) * exp(-t / (decay * 0.25))
 			out[i] += s * env * gain * 0.5
-	# fade the last 8 ms so nothing ends on a click
-	var fade := mini(n, int(0.008 * RATE))
-	for i in fade:
-		out[n - 1 - i] *= float(i) / fade
+	_lowpass(out, cutoff)
+	_fade_tail(out)
 	return out
 
 
