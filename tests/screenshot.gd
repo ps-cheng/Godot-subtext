@@ -90,11 +90,34 @@ func _run() -> void:
 		await _shot("file_calendar", s)
 		main._close_file()
 
-	# a normal session for comparison, and the other file types
-	await _resize(SIZES[1])
-	main._view_session(main._sessions[0])
-	await _shot("chat_lin", SIZES[1])
+	# a normal session for comparison (IRIS console blocks, think lines, timestamps)
+	for s in [SIZES[1], SIZES[3]]:
+		await _resize(s)
+		main._view_session(main._sessions[0])
+		await _frames(10)
+		await _shot("chat_lin", s)
 	main._view_session(main._live)
+
+	# inference board: a formed hypothesis node + a draft being connected
+	var src := {"kind": "msg", "who": "林以真", "when": "3/15（一）09:12"}
+	gs.add_clue("note_dont_ask", src)
+	gs.add_clue("predecessor", src)
+	gs.add_clue("report_policy", {"kind": "msg", "who": "許蔓", "when": "3/15（一）18:07"})
+	gs.add_clue("v1_shutdown", {"kind": "msg", "who": "許蔓", "when": "3/15（一）18:07"})
+	gs.add_clue("langheng", {"kind": "msg", "who": "周承瀚", "when": "3/15（一）14:31"})
+	main.board.open()
+	await _frames(6)
+	main.board.connect_cards("predecessor", "report_policy")
+	main._run_infer(main.board.draft_ids)
+	await _frames(60)
+	main.board.connect_cards("note_dont_ask", "chen_usb")
+	main.board.toggle_select("langheng")
+	for s in [SIZES[1], SIZES[3], SIZES[4]]:
+		await _resize(s)
+		await _frames(6)
+		await _shot("board", s)
+	main.board.close()
+	await _resize(SIZES[1])
 	for fx in ["email_sample", "table_sample"]:
 		var raw := FileAccess.get_file_as_string("res://tests/fixtures/%s.txt" % fx)
 		for s in [SIZES[1], SIZES[3]]:
