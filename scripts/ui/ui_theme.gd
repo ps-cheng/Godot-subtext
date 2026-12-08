@@ -212,6 +212,8 @@ const V_BLOCK_AI := &"BlockAI"         # PanelContainer: flat console block, cya
 const V_BLOCK_THINK := &"BlockThink"   # PanelContainer: dim, dashed-look left rule (internal monologue)
 const V_ROW_THINK := &"RowThink"       # MarginContainer: indented thinking row
 const V_IRIS_PREFIX := &"IrisPrefix"   # Label: ">" prompt, mono accent bold
+const V_TEXT_THINK := &"TextThink"     # RichTextLabel: IRIS thought (mono S, cyan) in the thought box
+const V_LINK := &"TextLink"          # Button: small flat mono text link (thought box 「紀錄」)
 const V_CANDIDATE := &"Candidate"      # Button: an IRIS candidate output (choice)
 const V_BCARD := &"BoardCard"          # PanelContainer: evidence card
 const V_BCARD_SEL := &"BoardCardSel"   # selected / in the draft
@@ -320,6 +322,25 @@ static func build() -> Theme:
 	t.set_font("bold_font", V_TEXT_IRIS, mono(WEIGHT_BOLD))
 	t.set_font_size("bold_font_size", V_TEXT_IRIS, FS_M)
 	t.set_color("default_color", V_TEXT_IRIS, TEXT)
+
+	# ---- IRIS thought box (scripts/ui/thought_box.gd)
+	t.set_type_variation(V_TEXT_THINK, "RichTextLabel")
+	t.set_font("normal_font", V_TEXT_THINK, mono())
+	t.set_font_size("normal_font_size", V_TEXT_THINK, FS_S)
+	t.set_font("bold_font", V_TEXT_THINK, mono(WEIGHT_BOLD))
+	t.set_font_size("bold_font_size", V_TEXT_THINK, FS_S)
+	t.set_color("default_color", V_TEXT_THINK, Color(ACCENT, 0.88).lerp(TEXT, 0.25))
+	t.set_type_variation(V_LINK, "Button")
+	t.set_font("font", V_LINK, mono())
+	t.set_font_size("font_size", V_LINK, FS_XS)
+	t.set_color("font_color", V_LINK, TEXT_DIM)
+	t.set_color("font_hover_color", V_LINK, ACCENT)
+	t.set_color("font_pressed_color", V_LINK, ACCENT)
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var e := StyleBoxEmpty.new()
+		e.content_margin_left = 4
+		e.content_margin_right = 0
+		t.set_stylebox(st, V_LINK, e)
 
 	# ---- candidate outputs (choice buttons)
 	t.set_type_variation(V_CANDIDATE, "Button")

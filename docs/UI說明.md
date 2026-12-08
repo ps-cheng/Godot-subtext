@@ -9,11 +9,12 @@
 |---|---|
 | `Tab` | 開／關推論板（`Esc` 也可關閉） |
 | `E` / 右鍵 | 把選取的文字標記為線索 |
+| `H` | 開／關 IRIS 思考紀錄（也可以點左下角的 IRIS 頭像） |
 | `F` | 快轉（打字、動畫都縮短） |
 | `M` | 靜音／取消靜音（會記住） |
 | `R` | 減少動態（會記住） |
 | `Ctrl` + `+` `-` `0` | UI 縮放 |
-| `Esc` | 關閉推論板／檔案／抽屜 |
+| `Esc` | 關閉思考紀錄／推論板／檔案／抽屜 |
 
 ---
 
@@ -159,7 +160,7 @@ const SYSTEM_MONO := [...]
 |---|---|
 | 人類 | **無襯線字體**、圓角**泡泡**；名字旁有時間戳；從左側滑入 |
 | **IRIS 輸出** | **等寬字體**、**扁平主控台區塊**（無圓角泡泡，左側青色細線）；`>` 提示符號 + 逐字打出 + 游標 `▌`；時間戳；最後一則輸出的游標會持續閃爍直到下一則訊息 |
-| IRIS 思考（`思考:`） | 較暗的等寬字、縮排、細線、`›` 開頭 —— 看起來是「內心獨白」，不是說出口的話 |
+| IRIS 思考（`思考:`） | **不寫進對話紀錄**，而是出現在左下角的 **IRIS 思考框**（見下一節）—— 內心獨白，對話對象看不到 |
 | 系統（`系統:`） | 置中、極小的灰色等寬字 |
 | 選項按鈕 | 「IRIS 候選輸出」：等寬字、`>` 開頭、左側色條。**◆ 青色**＝推論／線索解鎖、**■ 黃色**＋（權限名）＝權限解鎖、結尾 `· 數字`＝Token 花費。（樣式：`UITheme.V_CANDIDATE`） |
 
@@ -167,6 +168,36 @@ const SYSTEM_MONO := [...]
 兩者之間，工作階段有一個**虛擬時鐘**：每則人類訊息推進 3 秒 + 每字 0.3 秒（最多 20 秒），IRIS 訊息 4 秒 + 每字 0.15 秒（最多 12 秒）
 （常數 `CLOCK_HUMAN`、`CLOCK_AI`，在 `main.gd`）。所以一段長對話會自然「過了幾分鐘」；標題列與左側清單的時間也跟著走。
 `do time(…)` 一律把時鐘重設成劇本寫的時間，因此**劇本的時間永遠優先**，時鐘不會倒退到比劇本更早。思考與系統訊息沒有時間戳。
+
+---
+
+## IRIS 思考框（左下角）
+
+劇本的 `思考:` 行不會出現在對話裡，而是出現在畫面左下角：一個固定的 **IRIS 頭像** ＋ **思考泡泡**。
+程式：`scripts/ui/thought_box.gd`（`ThoughtBox`）、`scripts/ui/ai_avatar.gd`（`AiAvatar`）；版面由 `main.gd` 的 `_place_thoughts()` 決定。
+
+- **IRIS 頭像**：冷調、幾何——六角形外框＋內層六角＋「光圈」（圓環＋瞳孔＋兩側刻線），和人類的圓形字母頭像明顯不同。
+- **泡泡**：切角（不是圓角）的深色面板、細邊框；標頭「IRIS · 內部推理」＋「紀錄 H」按鈕。尾巴指向頭像。
+  - 連續的幾行 `思考:`（中間沒有別人的訊息）算**同一串**，疊在同一個泡泡裡，最多 `MAX_LINES`（4）行，較舊的行變暗、超過的移出（仍在紀錄裡）。
+  - 下一串思考（中間有任何其他訊息）會**取代**泡泡內容；開始新的工作階段時泡泡清空。
+  - **寬／中版**：泡泡留著直到下一個思考；`DIM_AFTER`（10 秒）後變淡到 `DIM_ALPHA`（55%），滑鼠移上去恢復。
+  - **窄版**：泡泡浮在聊天區左下、**在打字列與選項的上方**（不會蓋到選項），但會蓋到最新訊息，所以 `HIDE_AFTER_NARROW`（8 秒）後自動隱藏。快轉時這些時間減半。
+- **出現動畫**：淡入＋上浮 6px＋頭像外圈一圈脈衝（`Motion.t`：`F` 縮短、`R` 完全取消）。音效 `think`（見「音效」，快轉時不播，同一串只響一次）。
+- **思考紀錄**：點 IRIS 頭像、泡泡的「紀錄 H」或按 **`H`**。列出這次遊玩的**所有**思考，依工作階段分組（`— 名字　時間`），每行前面是當時的 `HH:MM`。
+  點外面、`Esc`、「關閉」關掉；開推論板／檔案／結束畫面時會自動關閉。
+- **可標記**：泡泡與紀錄裡的思考文字都可以選取，按 `E`／右鍵標記，規則和訊息一樣（`[clue=…]` 才算、沒有線索扣 5）。
+  以前的思考行是不能選取的 Label；序章的思考目前沒有埋線索，所以行為等同以前。來源標籤：「IRIS（思考）」。
+- **版面**：寬／中版頭像在**左欄最下方**（「F 快轉…」提示上方，左欄保留一列 `ThoughtSpacer`，工作階段清單不會被蓋住），旁邊顯示「IRIS 思考 · 數量」；
+  泡泡在頭像上方、寬度＝左欄寬度。窄版（左欄 72px）頭像置中在左欄底部，泡泡浮在聊天區（寬度上限 `BUBBLE_MAX_W` 380）。
+- **心情（mood）**：`do iris_mood("calm" | "cold" | "uneasy" | "alert")` 改變頭像與泡泡的顏色（青／冷灰／琥珀／紅），
+  顏色在 `ThoughtBox.MOODS`；名稱清單在 `ChatRunner.IRIS_MOODS`（兩邊要一致）。之後要讓語氣隨章節改變，可以在每章開頭設定。
+- **換成另一個 AI（給之後的提示 agent 用）**：思考框只有**一個固定位置**，不會多一個頭像。
+  先用 `thought_box.add_speaker("v1", {name, head, color, shape, image, sound})` 登記外觀，
+  再用 `thought_box.set_speaker("v1")` 把**同一個頭像**換成那個 AI 的樣子（`shape`：`hex`／`diamond`，或 `image` 放一張圖），
+  泡泡邊框顏色與標頭也一起換；`set_speaker("iris")` 換回 IRIS。
+  `add_thought(…, by = "v1")` 會自動切換（換人時一定開新泡泡）；開始新的工作階段（`clear_bubble()`）會自動換回 IRIS。
+  紀錄裡其他 AI 的行前面會有名字標籤。目前劇本語法沒有開放這個功能（提示 agent 尚未實作）。
+- 常數都在 `thought_box.gd` 最上面。
 
 ---
 
@@ -202,13 +233,14 @@ const SYSTEM_MONO := [...]
 | `error` | 標記失敗、推論失敗、遊戲結束 | 兩個下行的低音（低通，圓潤） |
 | `clue` | 標記線索成功 | 兩個上行鈴聲（C5→G5） |
 | `success` | 推論成立、章節結束 | 三音上行琶音 |
+| `think` | IRIS 的思考泡泡出現（快轉時不播；同一串思考只響一次） | 一個很輕、偏高的玻璃音（G6），慢起音、微微下滑，約 0.4 秒 |
 | `hum` | 一直循環的環境嗡鳴 | 55 Hz 雙音緩慢拍頻，4 秒無縫迴圈，音量極低 |
 | `tick0` `tick1` `tick2` | （遊戲不直接播放）單一鍵盤敲擊，只是合成 `iris_reply` 的材料 | 輕柔的低通雜訊＋圓潤低頻 |
 
 人類「正在輸入…」的過程**沒有聲音**；IRIS 回覆也沒有逐字的「答答答」。
 
 **密度限制**：同一個音效在最短間隔內（`sfx.gd` 的 `MIN_GAP`：`notify` 0.45 秒、`iris_reply` 0.5 秒、`click` 0.06 秒、
-`error`／`clue` 0.4 秒、`success` 0.5 秒）再次觸發會被忽略，所以不會出現快速重複的聲音。
+`error`／`clue` 0.4 秒、`success` 0.5 秒、`think` 1.5 秒）再次觸發會被忽略，所以不會出現快速重複的聲音。
 
 ### 換成真實音檔
 
@@ -260,6 +292,7 @@ Godot 只要腳本定義了 `_process`，節點進入場景樹時就**自動開�
 | `scripts/ui/motion.gd`、`prefs.gd` | 動畫時間（快轉／減少動態）、玩家偏好（靜音、減少動態） |
 | `scripts/autoload/sfx.gd`、`assets/sfx/` | 音效（程式合成，可用 `assets/sfx/<名字>.wav|ogg` 取代）、bus、靜音 |
 | `scripts/ui/avatar.gd` | 圓形頭像（`ghost` 灰階、標題列閃爍、狀態點） |
+| `scripts/ui/thought_box.gd`、`ai_avatar.gd` | IRIS 思考框（泡泡、紀錄、心情、換說話者）與 AI 的幾何頭像 |
 | `scripts/ui/file_doc.gd` | 檔案 front matter 與各類型的解析 |
 | `scripts/ui/file_view.gd`、`calendar_view.gd` | 各檔案類型的畫面 |
 
@@ -278,6 +311,10 @@ Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/file_vi
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/board_test.gd
 # 推論板的真實滑鼠事件：點選、卡片拖到卡片、從 ○ 拉線、拖到空白處（headless）
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/board_drag_test.gd
+# IRIS 思考框：思考不進對話紀錄、同一串疊在一個泡泡、紀錄（H／頭像）、可標記、三種寬度的位置、減少動態、iris_mood（headless）
+Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/thought_box_test.gd
+# 思考框截圖（會開視窗）：iris_thoughts_1280x720 / 1100x700 / 520x760、iris_history_1280x720 / 520x760
+Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot_iris.gd
 # 狀態（presence）指令、陳立的狀態轉換、頭像不閃爍、IRIS 串流速度、音效檔取代（headless）
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/presence_test.gd
 # 狀態點截圖（會開視窗）：陳立「已停用」與「啟用中」兩個時刻，1280×720 與 520×760 → tests/screenshots/presence_*
@@ -301,3 +338,5 @@ Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/board_screenshot.g
 - **頭像是否還會閃爍**（左側清單應完全靜止；只有陳立的標題列會輕微閃爍）。
 - **狀態點**在不同縮放／窄版下是否清楚。
 - 4K／HiDPI 下推論板的版面。
+- **IRIS 思考框**：泡泡出現的動畫與 `think` 音效的感覺；窄版泡泡蓋住最新訊息 8 秒是否可以接受；10 秒後變淡的時機；
+  在泡泡裡拖曳選取文字的手感（泡泡很窄）；思考很多時紀錄的捲動。

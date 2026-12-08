@@ -29,11 +29,13 @@ const OVERRIDE_EXTS := ["wav", "ogg", "mp3"]
 const VOLUME_DB := {
 	"notify": -2.0, "iris_reply": -6.0, "click": -8.0,
 	"error": -3.0, "clue": -3.0, "success": -3.0,
+	"think": -11.0,
 }
 ## Minimum seconds between two plays of the same sound.
 const MIN_GAP := {
 	"notify": 0.45, "iris_reply": 0.5, "click": 0.06,
 	"error": 0.4, "clue": 0.4, "success": 0.5,
+	"think": 1.5,
 }
 
 var _streams := {}
@@ -89,6 +91,11 @@ func notify() -> void:
 ## IRIS replied: one short burst of soft key taps (played once per reply).
 func iris_reply() -> void:
 	_play("iris_reply")
+
+
+## IRIS thinks: a new thought bubble appears (rate limited: one per burst).
+func think() -> void:
+	_play("think")
 
 
 func click() -> void:
@@ -242,6 +249,8 @@ func _build_streams() -> void:
 	# clue / success: gentle rising chimes
 	_streams["clue"] = _make(_bells([[523.3, 0.0, 0.10], [784.0, 0.09, 0.20]], 0.50, 0.5, 4500.0), RATE)
 	_streams["success"] = _make(_bells([[523.3, 0.0, 0.12], [659.3, 0.09, 0.12], [784.0, 0.18, 0.26]], 0.70, 0.5, 4500.0), RATE)
+	# IRIS thought: one high, glassy note with a slow attack, very quiet (cold, inward)
+	_streams["think"] = _make(_glass(1567.98, 0.42), RATE)
 	_streams["hum"] = _hum()
 	for n in _streams.keys():
 		_source[n] = "synth"
@@ -359,6 +368,28 @@ func _bells(notes: Array, length: float, gain: float, cutoff: float, bell := 0.0
 			out[i] += s * env * gain * 0.5
 	_lowpass(out, cutoff)
 	_fade_tail(out)
+	return out
+
+
+## A cold, glassy tone: slow (25 ms) attack, a faint fifth above, a slight
+## downward drift; low-passed. Used for IRIS thoughts.
+func _glass(f: float, length: float) -> PackedFloat32Array:
+	var n := int(length * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var ph1 := 0.0
+	var ph2 := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var att := minf(1.0, t / 0.025)
+		att = att * att * (3.0 - 2.0 * att)
+		var env := att * exp(-t / 0.13)
+		var ff := f * (1.0 - 0.012 * t / length)
+		ph1 += TAU * ff / RATE
+		ph2 += TAU * ff * 1.5 / RATE
+		out[i] = (sin(ph1) + 0.18 * sin(ph2) * exp(-t / 0.06)) * env * 0.42
+	_lowpass(out, 3800.0)
+	_fade_tail(out, 0.03)
 	return out
 
 

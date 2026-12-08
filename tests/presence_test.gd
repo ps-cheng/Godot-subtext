@@ -96,9 +96,9 @@ func _run() -> void:
 					if hs.text == "帳號狀態：啟用中" and main._header_avatar.presence == "online" \
 							and hs.get_theme_color("font_color") == UITheme.PRESENCE_ONLINE:
 						seen_chen_after = true
-					# the think line "陳立。帳號狀態：啟用中。" is already in the log
-					for l in main._live.box.find_children("*", "Label", true, false):
-						if String(l.text).contains("帳號狀態：啟用中。"):
+					# the think line "陳立。帳號狀態：啟用中。" is already shown (IRIS thought box)
+					for e in main.thought_box.entries:
+						if String(e.text).contains("帳號狀態：啟用中。"):
 							think_seen_before_online = true
 				if main._header_avatar.is_processing():
 					header_ghost_processing = true

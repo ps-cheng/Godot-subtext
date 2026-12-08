@@ -22,7 +22,7 @@ UI_STATUS_OFFLINE,● 離線,● Offline
 UI_STATUS_DISABLED,帳號狀態：已停用,Account status: disabled
 UI_STATUS_ENDED,工作階段已結束,Session ended
 UI_NONE,（無）,(none)
-UI_SPEED,"F 快轉 · M 靜音 · R 減少動態 · Tab 推論板","F fast · M mute · R reduce motion · Tab board"
+UI_SPEED,"F 快轉 · M 靜音 · R 減少動態 · Tab 推論板 · H 思考紀錄","F fast · M mute · R reduce motion · Tab board · H thoughts"
 TOAST_MARK_MISS,這段文字看不出關聯。（-%d Token）,Nothing relevant here. (-%d tokens)
 TOAST_MARK_DUP,已經標記過了。,Already marked.
 TOAST_NO_SELECTION,先在訊息中選取文字。,Select some text in a message first.
@@ -58,3 +58,9 @@ UI_OFF,關,off
 TOAST_SOUND,音效：%s,Sound: %s
 TOAST_MOTION,減少動態：%s,Reduce motion: %s
 UI_CANDIDATES,IRIS 候選輸出,IRIS candidate outputs
+UI_THOUGHTS_TIP,IRIS 思考紀錄（H）,IRIS thought log (H)
+UI_THOUGHTS_CAPTION,IRIS 思考 · %d,IRIS thoughts · %d
+UI_THOUGHT_HEAD,IRIS · 內部推理,IRIS · internal
+UI_THOUGHT_HISTORY_BTN,紀錄 H,log H
+UI_THOUGHT_HISTORY,IRIS 思考紀錄　%d,IRIS thought log　%d
+UI_THOUGHT_SOURCE,IRIS（思考）,IRIS (thought)

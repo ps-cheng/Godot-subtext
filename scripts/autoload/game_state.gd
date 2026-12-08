@@ -30,6 +30,8 @@ var session_perms: Array = []
 ## Discord-like presence per character id: {state, text, explicit}.
 ## explicit = a `do presence(...)` was issued this session (then ending the session keeps it).
 var presence := {}
+## IRIS mood (do iris_mood): tints the IRIS avatar / thought bubble.
+var iris_mood := "calm"
 
 
 func _ready() -> void:
@@ -54,6 +56,7 @@ func reset(new_defs: Dictionary) -> void:
 	current_character = {}
 	session_perms = []
 	presence.clear()
+	iris_mood = "calm"
 	for k in defs.get("vars", {}):
 		var e := Expression.new()
 		if e.parse(defs.vars[k]) == OK:

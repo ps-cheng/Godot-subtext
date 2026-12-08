@@ -18,7 +18,11 @@ signal file_open_requested(file_id: String)
 signal game_over_requested(text: String)
 signal chapter_end_requested(title: String, text: String)
 signal script_error(text: String)
+signal iris_mood_changed(mood: String)
 signal finished
+
+## Allowed `do iris_mood(...)` names (colours: ThoughtBox.MOODS).
+const IRIS_MOODS := ["calm", "cold", "uneasy", "alert"]
 
 var data := {}
 var gs: Node  # the GameState autoload (looked up so tests can run with -s)
@@ -320,6 +324,17 @@ func open_file(id: String) -> void:
 	gs.opened_files[id] = true
 	_blocked = true
 	file_open_requested.emit(id)
+
+
+## IRIS's mood: tints the IRIS avatar and thought bubble (calm / cold / uneasy /
+## alert). Non-blocking. Example: do iris_mood("uneasy")
+func iris_mood(mood: String) -> void:
+	if not IRIS_MOODS.has(mood):
+		_error("iris_mood：必須是 %s，不是「%s」" % [" / ".join(IRIS_MOODS), mood])
+		return
+	if "iris_mood" in gs:
+		gs.iris_mood = mood
+	iris_mood_changed.emit(mood)
 
 
 func game_over(text := "") -> void:

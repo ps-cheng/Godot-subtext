@@ -92,6 +92,9 @@ var _typing_text := ""
 var _blink_t := 0.0
 var _blink_on := true
 var _caret_body: RichTextLabel     # latest IRIS output; keeps a blinking caret
+var thought_box: ThoughtBox        # IRIS avatar + thought bubble + history (思考 lines)
+var _thought_spacer: Control       # reserves the avatar row at the bottom of the sidebar
+var _thought_burst := false        # the previous message was a thought (stack in one bubble)
 
 
 func _ready() -> void:
@@ -104,6 +107,7 @@ func _ready() -> void:
 	header_hbox.move_child(_header_avatar, 0)
 	_style_static()
 	_build_title_card()
+	_build_thought_box()
 	board = EvidenceBoard.new()
 	board.name = "Board"
 	add_child(board)
@@ -120,6 +124,7 @@ func _ready() -> void:
 	runner.game_over_requested.connect(func(t): _show_overlay(tr("UI_GAME_OVER"), t, true))
 	runner.chapter_end_requested.connect(func(title, t): _show_overlay(title, t, false))
 	runner.script_error.connect(func(e): _toast(e, UITheme.WARN))
+	runner.iris_mood_changed.connect(func(m): thought_box.mood = m)
 	GameState.changed.connect(_refresh_inspector)
 	GameState.presence_changed.connect(_on_presence_changed)
 	GameState.clue_found.connect(_on_clue_found)
@@ -255,8 +260,41 @@ func _apply_layout() -> void:
 		mc.add_theme_constant_override("margin_right", int(side))
 	_header_avatar.diameter = m.avatar
 
+	_thought_spacer.custom_minimum_size.y = _thought_avatar_d() + 12.0
+	_place_thoughts.call_deferred()
 	_layout_file_viewer()
 	_refresh_inspector()
+
+
+func _thought_avatar_d() -> float:
+	return 40.0 if _mode == UITheme.Layout.NARROW else 44.0
+
+
+## IRIS thought box: the avatar sits in the reserved row at the bottom of the
+## sidebar. Wide/medium: the bubble grows upward above it, inside the sidebar
+## column. Narrow (72 px sidebar): the bubble floats over the chat's bottom-left,
+## right of the sidebar and ABOVE the typing line + choices (never covers them).
+func _place_thoughts() -> void:
+	if thought_box == null or not is_node_ready():
+		return
+	var d := _thought_avatar_d()
+	var sp := _thought_spacer.get_global_rect()
+	var sb := sidebar.get_global_rect()
+	var narrow := _mode == UITheme.Layout.NARROW
+	var ax := sb.position.x + (sb.size.x - d) * 0.5 if narrow else sp.position.x + 2.0
+	var arect := Rect2(Vector2(ax, sp.position.y + (sp.size.y - d) * 0.5), Vector2(d, d))
+	var area: Rect2
+	if narrow:
+		var cp := chat_panel.get_global_rect()
+		var w := minf(ThoughtBox.BUBBLE_MAX_W, cp.size.x - 24.0)
+		var bottom := minf(bottom_margin.get_global_rect().position.y - 8.0, size.y - 10.0)
+		var top: float = (%Header as Control).get_global_rect().end.y + 8.0
+		area = Rect2(Vector2(cp.position.x + 14.0, top), Vector2(w, maxf(bottom - top, 40.0)))
+	else:
+		var top := sb.position.y + 56.0
+		var bottom := arect.position.y - 12.0
+		area = Rect2(Vector2(sb.position.x + 10.0, top), Vector2(sb.size.x - 20.0, maxf(bottom - top, 40.0)))
+	thought_box.place(arect, area, narrow, sp.size.x - d - 14.0)
 
 
 ## Centered, as wide as the content wants (up to a cap), as tall as it needs.
@@ -294,10 +332,19 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+func _toggle_thoughts() -> void:
+	if overlay.visible:
+		return
+	if not thought_box.is_history_open() and file_viewer.visible:
+		_close_file()
+	thought_box.toggle_history()
+
+
 func _toggle_board() -> void:
 	if board.is_open():
 		board.close()
 		return
+	thought_box.close_history()
 	if file_viewer.visible:
 		_close_file()
 	if _drawer_open:
@@ -319,6 +366,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.keycode:
 			KEY_E:
 				_mark_selection()
+			KEY_H:
+				_toggle_thoughts()
 			KEY_F:
 				_fast = not _fast
 				_toast("快轉：%s" % ("開" if _fast else "關"))
@@ -332,7 +381,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				_refresh_header()
 				_toast(tr("TOAST_MOTION") % tr("UI_ON" if Prefs.reduce_motion else "UI_OFF"))
 			KEY_ESCAPE:
-				if board.is_open():
+				if thought_box.is_history_open():
+					thought_box.close_history()
+				elif board.is_open():
 					board.close()
 				elif file_viewer.visible:
 					_close_file()
@@ -441,6 +492,8 @@ func _on_session_started(ch: Dictionary, time_text: String) -> void:
 	_sessions.append(entry)
 	_live = entry
 	_clear_caret()
+	_thought_burst = false
+	thought_box.clear_bubble()
 	_apply_layout()
 	_view_session(entry)
 	_refresh_inspector()
@@ -698,12 +751,13 @@ func _show_typing(who: String, seconds: float) -> void:
 func _add_message(m: Dictionary) -> void:
 	var box: VBoxContainer = _live.box
 	_clear_caret()
+	if m.kind == "think":
+		_add_thought(m)
+		return
+	_thought_burst = false
 	match m.kind:
 		"sys":
 			_add_system_line(m.text)
-			return
-		"think":
-			_add_think(box, m.text)
 			return
 	var is_ai: bool = m.kind == "ai"
 	_advance_clock(_live, m.text, CLOCK_AI if is_ai else CLOCK_HUMAN)
@@ -841,21 +895,57 @@ func _clear_caret() -> void:
 	_caret_body = null
 
 
-## Internal monologue: dim mono, indented, thin rule — clearly not spoken.
-func _add_think(box: VBoxContainer, text: String) -> void:
-	var row := MarginContainer.new()
-	row.theme_type_variation = UITheme.V_ROW_THINK
-	var panel := PanelContainer.new()
-	panel.theme_type_variation = UITheme.V_BLOCK_THINK
-	var l := Label.new()
-	l.theme_type_variation = UITheme.V_THINK
-	l.text = "›  " + text
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	panel.add_child(l)
-	row.add_child(panel)
-	box.add_child(row)
-	_appear(row, Vector2.ZERO, 0.4)
-	_scroll_to_bottom()
+## Internal monologue: not written into the chat log — it goes to the IRIS
+## thought box (bottom-left). Consecutive thoughts stack in one bubble.
+func _add_thought(m: Dictionary) -> void:
+	var session := ""
+	if not _live.is_empty():
+		session = "%s　%s" % [_live.name, _live.clock]
+	var src := {"kind": "think", "who": tr("UI_THOUGHT_SOURCE"), "when": _live.get("clock", "")}
+	thought_box.add_thought(m.text, m.get("spans", []), not _thought_burst, src, session, _stamp(_live))
+	_thought_burst = true
+
+
+func _build_thought_box() -> void:
+	thought_box = ThoughtBox.new()
+	thought_box.name = "ThoughtBox"
+	thought_box.make_label = _make_thought_label
+	thought_box.drop_label = _drop_markable
+	root_area.add_child(thought_box)
+	root_area.move_child(thought_box, _title_card.get_index() + 1)  # above chat + sidebar, below drawer
+	thought_box.mood = GameState.iris_mood
+	thought_box.history_toggled.connect(func(open):
+		if open:
+			if board.is_open():
+				board.close()
+			if _drawer_open:
+				_set_drawer(false))
+	_thought_spacer = Control.new()
+	_thought_spacer.name = "ThoughtSpacer"
+	_thought_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hint: Control = %SpeedHint
+	hint.get_parent().add_child(_thought_spacer)
+	hint.get_parent().move_child(_thought_spacer, hint.get_index())
+	_thought_spacer.item_rect_changed.connect(_place_thoughts)
+	bottom_margin.item_rect_changed.connect(_place_thoughts)
+
+
+## A markable label for a thought (bubble or history).
+func _make_thought_label(rich: Dictionary, source: Dictionary) -> RichTextLabel:
+	var l := _new_rich()
+	l.theme_type_variation = UITheme.V_TEXT_THINK
+	l.set_meta("plain", rich.text)
+	l.set_meta("spans", rich.get("spans", []))
+	l.set_meta("source", source)
+	_render_text(l)
+	_register_markable(l)
+	return l
+
+
+func _drop_markable(l: RichTextLabel) -> void:
+	_markable.erase(l)
+	if _last_selected == l:
+		_last_selected = null
 
 
 func _add_system_line(text: String) -> void:
@@ -1204,6 +1294,7 @@ func show_file(title: String, raw: String) -> void:
 		push_warning("%s：%s" % [title, e])
 	file_title.text = title
 	_file_title = title
+	thought_box.close_history()
 	for c in file_holder.get_children():
 		file_holder.remove_child(c)
 		c.queue_free()
@@ -1244,6 +1335,8 @@ func _show_overlay(title: String, text: String, is_failure: bool) -> void:
 	overlay_text.text = text
 	if board != null:
 		board.close()
+	if thought_box != null:
+		thought_box.close_history()
 	overlay.visible = true
 	_fade_in(overlay, 0.4)
 	if is_failure:
