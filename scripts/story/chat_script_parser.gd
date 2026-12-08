@@ -8,10 +8,10 @@ const INDENT_SPACES := 4
 var errors: Array[String] = []
 var defs := {
 	"vars": {},        # name -> expression string
-	"characters": {},  # id -> {id, name, role, perms:Array}
+	"characters": {},  # id -> {id, name, role, perms:Array, opts:Dictionary}
 	"clues": {},       # id -> {id, name, desc}
 	"hypotheses": {},  # id -> {id, requires:Array, name, desc}
-	"files": {},       # id -> {id, title, perm, path}
+	"files": {},       # id -> {id, title, perm, path} (type is declared inside the file)
 }
 
 var _source := "<string>"
@@ -225,7 +225,12 @@ static func _is_ai_speaker(s: String) -> bool:
 	return s == "AI" or s == "ai" or s == "IRIS"
 
 
-func _parse_attrs(s: String, ln: Dictionary) -> Dictionary:
+func _parse_attrs(s: String, _ln: Dictionary) -> Dictionary:
+	return parse_options(s)
+
+
+## "ghost, color=#8899aa, status=…" -> {ghost: true, color: "#8899aa", status: "…"}
+static func parse_options(s: String) -> Dictionary:
 	var d := {}
 	for part in s.split(",", false):
 		var p := part.strip_edges()
@@ -269,7 +274,10 @@ func _parse_def(ln: Dictionary) -> void:
 			if cols.size() > 3:
 				for p in String(cols[3]).split(",", false):
 					perms.append(p.strip_edges())
-			defs.characters[cols[0]] = {"id": cols[0], "name": _col(cols, 1, cols[0]), "role": _col(cols, 2, ""), "perms": perms}
+			var opts := {}
+			if cols.size() > 4:
+				opts = parse_options(String(cols[4]))
+			defs.characters[cols[0]] = {"id": cols[0], "name": _col(cols, 1, cols[0]), "role": _col(cols, 2, ""), "perms": perms, "opts": opts}
 		"clue":
 			defs.clues[cols[0]] = {"id": cols[0], "name": _col(cols, 1, cols[0]), "desc": _col(cols, 2, "")}
 		"hypothesis":

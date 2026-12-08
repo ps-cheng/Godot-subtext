@@ -1,6 +1,9 @@
 class_name UITheme
 extends RefCounted
-## Central palette + theme. Change colors and fonts here.
+## Central palette, fonts, font-size scale, responsive breakpoints and theme.
+## Change colors, fonts and sizes HERE. See docs/UI說明.md.
+
+# ---------------------------------------------------------------- palette
 
 const BG := Color("0c0e11")
 const PANEL := Color("13161b")
@@ -17,21 +20,176 @@ const AI_BUBBLE := Color("10272b")
 const CLUE_BG := Color("6fd3e0", 0.22)
 const CLUE_FG := Color("bff3fa")
 
-const FONT_NAMES := ["Noto Sans TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", "sans-serif"]
-const MONO_NAMES := ["JetBrains Mono", "Consolas", "Cascadia Mono", "Noto Sans Mono CJK TC", "monospace"]
+## Avatar fill colors, picked per character id (stable). A character can
+## override with `color=#rrggbb` in @character options.
+const AVATAR_COLORS := [
+	Color("3d7f8c"), Color("8c6a3d"), Color("6e4f8c"), Color("4f8c62"),
+	Color("8c4f5e"), Color("4f66a0"), Color("8c8a3d"),
+]
+const GHOST_GREY := Color("55595f")  # "deceased / disabled" account look
+
+# ---------------------------------------------------------------- fonts
+# ONE place for fonts. To swap a font: drop the file into assets/fonts/ and
+# change the path below (or just overwrite the file). If a file is missing or
+# not imported, the SystemFont fallback list is used instead.
+
+const FONT_SANS_PATH := "res://assets/fonts/NotoSansTC-VF.ttf"
+const FONT_MONO_PATH := "res://assets/fonts/JetBrainsMono-VF.ttf"
+const SYSTEM_SANS := ["Noto Sans TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", "sans-serif"]
+const SYSTEM_MONO := ["JetBrains Mono", "Consolas", "Cascadia Mono", "Noto Sans Mono CJK TC", "monospace"]
+## Variable-font weights (ignored by static fonts).
+const WEIGHT_REGULAR := 400
+const WEIGHT_BOLD := 700
+const WGHT_TAG := 0x77676874  # OpenType axis tag "wght"
+
+static var _font_cache := {}
 
 
-static func font() -> SystemFont:
+static func sans(weight := WEIGHT_REGULAR) -> Font:
+	return _make_font("sans", weight)
+
+
+static func mono(weight := WEIGHT_REGULAR) -> Font:
+	return _make_font("mono", weight)
+
+
+static func _make_font(kind: String, weight: int) -> Font:
+	var key := "%s_%d" % [kind, weight]
+	if _font_cache.has(key):
+		return _font_cache[key]
+	var is_mono := kind == "mono"
+	var base: Font = _load_font(FONT_MONO_PATH if is_mono else FONT_SANS_PATH)
+	if base == null:
+		base = _system_font(SYSTEM_MONO if is_mono else SYSTEM_SANS)
+	var fv := FontVariation.new()
+	fv.base_font = base
+	fv.variation_opentype = {WGHT_TAG: weight}
+	# Fallback chain: mono lacks CJK -> bundled sans -> system fonts.
+	var chain: Array[Font] = []
+	if is_mono:
+		var s := _load_font(FONT_SANS_PATH)
+		if s != null:
+			var sv := FontVariation.new()
+			sv.base_font = s
+			sv.variation_opentype = {WGHT_TAG: weight}
+			chain.append(sv)
+	chain.append(_system_font(SYSTEM_SANS))
+	fv.fallbacks = chain
+	_font_cache[key] = fv
+	return fv
+
+
+static func _load_font(path: String) -> Font:
+	if path != "" and ResourceLoader.exists(path):
+		var r = load(path)
+		if r is Font:
+			return r
+	return null
+
+
+static func _system_font(names: Array) -> SystemFont:
 	var f := SystemFont.new()
-	f.font_names = PackedStringArray(FONT_NAMES)
+	f.font_names = PackedStringArray(names)
 	return f
 
 
-static func mono() -> SystemFont:
-	var f := SystemFont.new()
-	f.font_names = PackedStringArray(MONO_NAMES)
-	return f
+# ---------------------------------------------------------------- font-size scale
+# Use these tokens everywhere instead of literal sizes.
 
+const FS_XS := 12   # captions, timestamps, section labels
+const FS_S := 13    # secondary text, chips, thinking lines
+const FS_M := 15    # body (default)
+const FS_L := 20    # card titles, brand
+const FS_XL := 28   # screen titles, overlays
+
+# ---------------------------------------------------------------- responsive layout
+# Breakpoints are in LOGICAL pixels (window width / UI scale).
+#   WIDE   >= BP_WIDE    : sidebar | chat | inspector (3 columns)
+#   MEDIUM >= BP_MEDIUM  : same, narrower sidebar and inspector
+#   NARROW <  BP_MEDIUM  : sidebar shrinks to avatars, inspector becomes a drawer
+
+enum Layout { WIDE, MEDIUM, NARROW }
+
+const BP_WIDE := 1280
+const BP_MEDIUM := 960
+const MIN_WINDOW := Vector2i(480, 520)
+## Chat bubble max width, in CJK characters of body text (~ em).
+const BUBBLE_MAX_CHARS := 60
+
+
+static func layout_for(logical_width: float) -> int:
+	if logical_width >= BP_WIDE:
+		return Layout.WIDE
+	if logical_width >= BP_MEDIUM:
+		return Layout.MEDIUM
+	return Layout.NARROW
+
+
+static func metrics(mode: int) -> Dictionary:
+	match mode:
+		Layout.WIDE:
+			return {"sidebar": 240, "inspector": 320, "gutter": 72, "pad": 18, "avatar": 48}
+		Layout.MEDIUM:
+			return {"sidebar": 208, "inspector": 264, "gutter": 48, "pad": 14, "avatar": 44}
+		_:
+			return {"sidebar": 72, "inspector": 320, "gutter": 20, "pad": 10, "avatar": 40}
+
+
+static func bubble_max_width() -> float:
+	return BUBBLE_MAX_CHARS * FS_M + 2 * 12.0
+
+
+## Set > 0 to force the UI scale (tests / debugging).
+static var scale_override := 0.0
+
+
+## UI scale for the screen: DPI based, with a bump for unscaled 4K monitors.
+static func auto_scale() -> float:
+	if scale_override > 0.0:
+		return scale_override
+	var dpi := DisplayServer.screen_get_dpi()
+	var s := 1.0
+	if dpi > 0:
+		s = roundf(float(dpi) / 96.0 * 4.0) / 4.0
+	if s <= 1.0 and DisplayServer.screen_get_size().y >= 2000:
+		s = 1.5
+	return clampf(s, 1.0, 3.0)
+
+
+# ---------------------------------------------------------------- theme type variations
+# Assign with `node.theme_type_variation = UITheme.V_xxx`.
+
+const V_CAPTION := &"Caption"          # Label: XS dim
+const V_META := &"Meta"                # Label: S dim
+const V_SECTION := &"Section"          # Label: XS dim mono
+const V_TITLE := &"Title"              # Label: XL bold
+const V_BRAND_SMALL := &"BrandSmall"    # Label: S bold mono accent (collapsed sidebar)
+const V_HEADING := &"Heading"          # Label: L bold
+const V_BRAND := &"Brand"              # Label: L bold mono accent
+const V_MONO := &"MonoLabel"           # Label: S mono
+const V_MONO_DIM := &"MonoDim"         # Label: XS mono dim
+const V_THINK := &"Think"              # Label: S mono accent
+const V_SYS := &"SysLine"              # Label: XS mono dim
+const V_BUBBLE_NAME := &"BubbleName"   # Label: XS dim
+const V_BUBBLE_NAME_AI := &"BubbleNameAI"  # Label: XS mono accent
+const V_CHIP_PANEL := &"ChipPanel"     # PanelContainer
+const V_CHIP_LABEL := &"ChipLabel"     # Label: XS mono
+const V_CARD := &"Card"                # PanelContainer: raised header card
+const V_BUBBLE_AI := &"BubbleAI"       # PanelContainer
+const V_BUBBLE_HUMAN := &"BubbleHuman" # PanelContainer
+const V_ROW_AI := &"RowAI"             # MarginContainer (bubble row, aligned right)
+const V_ROW_HUMAN := &"RowHuman"       # MarginContainer (bubble row, aligned left)
+const V_FILE_PANEL := &"FilePanel"     # PanelContainer
+const V_DRAWER := &"Drawer"            # PanelContainer
+const V_OVERLAY := &"OverlayPanel"     # PanelContainer
+const V_CAL_EVENT := &"CalEvent"       # PanelContainer
+const V_CAL_HEAD := &"CalHead"         # PanelContainer
+const V_TABLE_HEAD := &"TableHead"     # PanelContainer
+const V_TABLE_CELL := &"TableCell"     # PanelContainer
+const V_TEXT_MONO := &"TextMono"       # RichTextLabel: mono S/M
+const V_TEXT_SMALL := &"TextSmall"     # RichTextLabel: S
+
+# ---------------------------------------------------------------- stylebox helper
 
 static func box(bg: Color, radius := 6, border := Color(0, 0, 0, 0), pad := 10) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -47,14 +205,22 @@ static func box(bg: Color, radius := 6, border := Color(0, 0, 0, 0), pad := 10) 
 	return s
 
 
+# ---------------------------------------------------------------- theme
+
 static func build() -> Theme:
 	var t := Theme.new()
-	t.default_font = font()
-	t.default_font_size = 15
+	t.default_font = sans()
+	t.default_font_size = FS_M
 
 	t.set_color("font_color", "Label", TEXT)
 	t.set_color("default_color", "RichTextLabel", TEXT)
 	t.set_color("selection_color", "RichTextLabel", Color(ACCENT, 0.35))
+	t.set_font("normal_font", "RichTextLabel", sans())
+	t.set_font("bold_font", "RichTextLabel", sans(WEIGHT_BOLD))
+	t.set_font("mono_font", "RichTextLabel", mono())
+	t.set_font_size("normal_font_size", "RichTextLabel", FS_M)
+	t.set_font_size("bold_font_size", "RichTextLabel", FS_M)
+	t.set_font_size("mono_font_size", "RichTextLabel", FS_S)
 
 	t.set_stylebox("panel", "PanelContainer", box(PANEL, 0, Color(0, 0, 0, 0), 14))
 	t.set_stylebox("panel", "Panel", box(PANEL, 0))
@@ -80,4 +246,72 @@ static func build() -> Theme:
 	sep.color = LINE
 	t.set_stylebox("separator", "HSeparator", sep)
 	t.set_constant("separation", "HSeparator", 12)
+
+	# ---- label variations
+	_label_var(t, V_CAPTION, FS_XS, TEXT_DIM)
+	_label_var(t, V_META, FS_S, TEXT_DIM)
+	_label_var(t, V_SECTION, FS_XS, TEXT_DIM, true)
+	_label_var(t, V_TITLE, FS_XL, ACCENT, false, WEIGHT_BOLD)
+	_label_var(t, V_HEADING, FS_L, TEXT, false, WEIGHT_BOLD)
+	_label_var(t, V_BRAND, FS_L, ACCENT, true, WEIGHT_BOLD)
+	_label_var(t, V_BRAND_SMALL, FS_S, ACCENT, true, WEIGHT_BOLD)
+	_label_var(t, V_MONO, FS_S, TEXT, true)
+	_label_var(t, V_MONO_DIM, FS_XS, TEXT_DIM, true)
+	_label_var(t, V_THINK, FS_S, Color(ACCENT, 0.75), true)
+	_label_var(t, V_SYS, FS_XS, TEXT_DIM, true)
+	_label_var(t, V_BUBBLE_NAME, FS_XS, TEXT_DIM)
+	_label_var(t, V_BUBBLE_NAME_AI, FS_XS, ACCENT, true)
+	_label_var(t, V_CHIP_LABEL, FS_XS, TEXT, true)
+
+	# ---- panel variations
+	_panel_var(t, V_CHIP_PANEL, box(PANEL_2, 10, LINE, 8))
+	t.get_stylebox("panel", V_CHIP_PANEL).content_margin_top = 1
+	t.get_stylebox("panel", V_CHIP_PANEL).content_margin_bottom = 1
+	_panel_var(t, V_CARD, box(PANEL_2, 8, LINE, 14))
+	_panel_var(t, V_BUBBLE_AI, box(AI_BUBBLE, 8, Color(ACCENT, 0.25), 12))
+	_panel_var(t, V_BUBBLE_HUMAN, box(HUMAN_BUBBLE, 8, Color(0, 0, 0, 0), 12))
+	_panel_var(t, V_FILE_PANEL, box(PANEL_2, 6, ACCENT_DIM, 18))
+	_panel_var(t, V_DRAWER, box(PANEL, 0, ACCENT_DIM, 14))
+	_panel_var(t, V_OVERLAY, box(Color(BG, 0.96), 0))
+	_panel_var(t, V_CAL_EVENT, box(Color(ACCENT_DIM, 0.55), 4, ACCENT_DIM, 5))
+	_panel_var(t, V_CAL_HEAD, box(PANEL, 0, LINE, 4))
+	_panel_var(t, V_TABLE_HEAD, box(PANEL, 0, LINE, 8))
+	_panel_var(t, V_TABLE_CELL, box(Color(0, 0, 0, 0), 0, LINE, 8))
+
+	# ---- bubble rows: side gutter set by apply_layout()
+	t.set_type_variation(V_ROW_AI, "MarginContainer")
+	t.set_type_variation(V_ROW_HUMAN, "MarginContainer")
+
+	# ---- rich text variations
+	t.set_type_variation(V_TEXT_MONO, "RichTextLabel")
+	t.set_font("normal_font", V_TEXT_MONO, mono())
+	t.set_font_size("normal_font_size", V_TEXT_MONO, FS_S)
+	t.set_font("bold_font", V_TEXT_MONO, mono(WEIGHT_BOLD))
+	t.set_font_size("bold_font_size", V_TEXT_MONO, FS_S)
+	t.set_type_variation(V_TEXT_SMALL, "RichTextLabel")
+	t.set_font_size("normal_font_size", V_TEXT_SMALL, FS_S)
+	t.set_font_size("bold_font_size", V_TEXT_SMALL, FS_S)
+
+	apply_layout(t, Layout.WIDE)
 	return t
+
+
+## Re-applies the layout-dependent theme constants (bubble row gutters).
+static func apply_layout(t: Theme, mode: int) -> void:
+	var g: int = metrics(mode).gutter
+	t.set_constant("margin_left", V_ROW_AI, g)
+	t.set_constant("margin_right", V_ROW_AI, 0)
+	t.set_constant("margin_left", V_ROW_HUMAN, 0)
+	t.set_constant("margin_right", V_ROW_HUMAN, g)
+
+
+static func _label_var(t: Theme, name: StringName, size: int, color: Color, use_mono := false, weight := WEIGHT_REGULAR) -> void:
+	t.set_type_variation(name, "Label")
+	t.set_font("font", name, mono(weight) if use_mono else sans(weight))
+	t.set_font_size("font_size", name, size)
+	t.set_color("font_color", name, color)
+
+
+static func _panel_var(t: Theme, name: StringName, sb: StyleBox) -> void:
+	t.set_type_variation(name, "PanelContainer")
+	t.set_stylebox("panel", name, sb)

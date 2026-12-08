@@ -12,6 +12,8 @@ signal choices_requested(options: Array)
 signal wait_requested(seconds: float)
 signal session_started(character: Dictionary, time_text: String)
 signal session_ended
+signal clock_changed(time_text: String)
+signal status_changed(status_text: String)
 signal file_open_requested(file_id: String)
 signal game_over_requested(text: String)
 signal chapter_end_requested(title: String, text: String)
@@ -251,12 +253,25 @@ func get_v(name: String) -> Variant:
 
 
 ## Starts a new session with a character. Blocks until the UI calls advance().
-func session(char_id: String, time_text := "") -> void:
+## time_text: the in-game clock shown in the header, e.g. "3/16（二）02:13".
+## options: extra display options for this session only, e.g. "ghost" or
+## "status=帳號狀態：已停用" (merged over the character's own options).
+func session(char_id: String, time_text := "", options := "") -> void:
 	if not data.defs.characters.has(char_id):
 		_error("未定義的角色：%s" % char_id)
-	gs.begin_session(char_id)
+	gs.begin_session(char_id, ChatScriptParser.parse_options(options))
 	_blocked = true
 	session_started.emit(gs.current_character, time_text)
+
+
+## Sets the in-game clock of the current session (time passes). Non-blocking.
+func time(time_text: String) -> void:
+	clock_changed.emit(time_text)
+
+
+## Sets the status line under the caller's name. "" restores the default.
+func status(status_text := "") -> void:
+	status_changed.emit(status_text)
 
 
 func end_session() -> void:

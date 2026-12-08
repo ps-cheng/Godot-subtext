@@ -121,8 +121,12 @@ func try_hypothesis(selected: Array) -> Dictionary:
 	return {"result": "fail", "id": ""}
 
 
-func begin_session(char_id: String) -> void:
-	current_character = defs.get("characters", {}).get(char_id, {"id": char_id, "name": char_id, "role": "", "perms": []})
+func begin_session(char_id: String, extra_opts: Dictionary = {}) -> void:
+	var base: Dictionary = defs.get("characters", {}).get(char_id, {"id": char_id, "name": char_id, "role": "", "perms": [], "opts": {}})
+	current_character = base.duplicate(true)
+	var o: Dictionary = current_character.get("opts", {})
+	o.merge(extra_opts, true)
+	current_character["opts"] = o
 	session_perms = current_character.perms.duplicate()
 	changed.emit()
 

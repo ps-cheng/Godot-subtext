@@ -23,20 +23,25 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
 color = Color(0.047, 0.055, 0.067, 1)
 
-[node name="Root" type="HBoxContainer" parent="."]
+[node name="Root" type="Control" parent="."]
+unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 1
+mouse_filter = 2
 
 [node name="Sidebar" type="PanelContainer" parent="Root"]
-custom_minimum_size = Vector2(210, 0)
-layout_mode = 2
+unique_name_in_owner = true
+layout_mode = 0
+offset_right = 240.0
+offset_bottom = 720.0
+clip_contents = true
 
 [node name="VBox" type="VBoxContainer" parent="Root/Sidebar"]
 layout_mode = 2
@@ -45,45 +50,100 @@ theme_override_constants/separation = 8
 [node name="Brand" type="Label" parent="Root/Sidebar/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"Brand"
 text = "IRIS v2"
 
 [node name="SessionsTitle" type="Label" parent="Root/Sidebar/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"Section"
 text = "UI_SESSIONS"
 
-[node name="SessionList" type="VBoxContainer" parent="Root/Sidebar/VBox"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="Spacer" type="Control" parent="Root/Sidebar/VBox"]
+[node name="SessionScroll" type="ScrollContainer" parent="Root/Sidebar/VBox"]
 layout_mode = 2
 size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="SessionList" type="VBoxContainer" parent="Root/Sidebar/VBox/SessionScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
 
 [node name="SpeedHint" type="Label" parent="Root/Sidebar/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"Section"
 text = "UI_SPEED"
 
 [node name="ChatPanel" type="PanelContainer" parent="Root"]
-layout_mode = 2
-size_flags_horizontal = 3
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 241.0
+offset_right = 960.0
+offset_bottom = 720.0
+clip_contents = true
 
 [node name="VBox" type="VBoxContainer" parent="Root/ChatPanel"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 8
 
-[node name="HeaderName" type="Label" parent="Root/ChatPanel/VBox"]
+[node name="Header" type="PanelContainer" parent="Root/ChatPanel/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"Card"
 
-[node name="HeaderMeta" type="Label" parent="Root/ChatPanel/VBox"]
+[node name="HBox" type="HBoxContainer" parent="Root/ChatPanel/VBox/Header"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_constants/separation = 14
 
-[node name="HSeparator" type="HSeparator" parent="Root/ChatPanel/VBox"]
+[node name="Info" type="VBoxContainer" parent="Root/ChatPanel/VBox/Header/HBox"]
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/separation = 2
+
+[node name="HeaderName" type="Label" parent="Root/ChatPanel/VBox/Header/HBox/Info"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Heading"
+text_overrun_behavior = 3
+
+[node name="HeaderMeta" type="Label" parent="Root/ChatPanel/VBox/Header/HBox/Info"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Meta"
+text_overrun_behavior = 3
+
+[node name="HeaderChips" type="HFlowContainer" parent="Root/ChatPanel/VBox/Header/HBox/Info"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
+
+[node name="Right" type="VBoxContainer" parent="Root/ChatPanel/VBox/Header/HBox"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 2
+
+[node name="HeaderClock" type="Label" parent="Root/ChatPanel/VBox/Header/HBox/Right"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"MonoLabel"
+horizontal_alignment = 2
+
+[node name="HeaderStatus" type="Label" parent="Root/ChatPanel/VBox/Header/HBox/Right"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"MonoDim"
+horizontal_alignment = 2
+
+[node name="DrawerToggle" type="Button" parent="Root/ChatPanel/VBox/Header/HBox/Right"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 8
 
 [node name="Scroll" type="ScrollContainer" parent="Root/ChatPanel/VBox"]
 unique_name_in_owner = true
@@ -91,138 +151,178 @@ layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="LogRoot" type="VBoxContainer" parent="Root/ChatPanel/VBox/Scroll"]
+[node name="LogMargin" type="MarginContainer" parent="Root/ChatPanel/VBox/Scroll"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="TypingLabel" type="Label" parent="Root/ChatPanel/VBox"]
+[node name="LogRoot" type="VBoxContainer" parent="Root/ChatPanel/VBox/Scroll/LogMargin"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="BottomMargin" type="MarginContainer" parent="Root/ChatPanel/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="BackLiveButton" type="Button" parent="Root/ChatPanel/VBox"]
+[node name="VBox" type="VBoxContainer" parent="Root/ChatPanel/VBox/BottomMargin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="TypingLabel" type="Label" parent="Root/ChatPanel/VBox/BottomMargin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"MonoDim"
+
+[node name="BackLiveButton" type="Button" parent="Root/ChatPanel/VBox/BottomMargin/VBox"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 text = "UI_BACK_LIVE"
 
-[node name="ChoiceBox" type="VBoxContainer" parent="Root/ChatPanel/VBox"]
+[node name="ChoiceBox" type="VBoxContainer" parent="Root/ChatPanel/VBox/BottomMargin/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 6
+
+[node name="Scrim" type="ColorRect" parent="Root"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+color = Color(0, 0, 0, 0.55)
 
 [node name="Inspector" type="PanelContainer" parent="Root"]
-custom_minimum_size = Vector2(300, 0)
-layout_mode = 2
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 960.0
+offset_right = 1280.0
+offset_bottom = 720.0
+clip_contents = true
 
-[node name="VBox" type="VBoxContainer" parent="Root/Inspector"]
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="TokenTitle" type="Label" parent="Root/Inspector/VBox"]
+[node name="InspectorScroll" type="ScrollContainer" parent="Root/Inspector"]
 unique_name_in_owner = true
 layout_mode = 2
+horizontal_scroll_mode = 0
 
-[node name="TokenBar" type="ProgressBar" parent="Root/Inspector/VBox"]
+[node name="VBox" type="VBoxContainer" parent="Root/Inspector/InspectorScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="DrawerClose" type="Button" parent="Root/Inspector/InspectorScroll/VBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="TokenTitle" type="Label" parent="Root/Inspector/InspectorScroll/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"MonoLabel"
+
+[node name="TokenBar" type="ProgressBar" parent="Root/Inspector/InspectorScroll/VBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 4)
 layout_mode = 2
 show_percentage = false
 
-[node name="PermTitle" type="Label" parent="Root/Inspector/VBox"]
+[node name="HSeparator" type="HSeparator" parent="Root/Inspector/InspectorScroll/VBox"]
+layout_mode = 2
+
+[node name="CluesTitle" type="Label" parent="Root/Inspector/InspectorScroll/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"Section"
 
-[node name="PermLabel" type="Label" parent="Root/Inspector/VBox"]
-unique_name_in_owner = true
-layout_mode = 2
-autowrap_mode = 3
-
-[node name="HSeparator" type="HSeparator" parent="Root/Inspector/VBox"]
-layout_mode = 2
-
-[node name="CluesTitle" type="Label" parent="Root/Inspector/VBox"]
-unique_name_in_owner = true
-layout_mode = 2
-
-[node name="MarkButton" type="Button" parent="Root/Inspector/VBox"]
+[node name="MarkButton" type="Button" parent="Root/Inspector/InspectorScroll/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "UI_MARK"
+autowrap_mode = 3
 
-[node name="ClueScroll" type="ScrollContainer" parent="Root/Inspector/VBox"]
-layout_mode = 2
-size_flags_vertical = 3
-horizontal_scroll_mode = 0
-
-[node name="ClueList" type="VBoxContainer" parent="Root/Inspector/VBox/ClueScroll"]
+[node name="ClueList" type="VBoxContainer" parent="Root/Inspector/InspectorScroll/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 4
 
-[node name="InferButton" type="Button" parent="Root/Inspector/VBox"]
+[node name="InferButton" type="Button" parent="Root/Inspector/InspectorScroll/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "UI_INFER"
+autowrap_mode = 3
 
-[node name="HypTitle" type="Label" parent="Root/Inspector/VBox"]
+[node name="HypTitle" type="Label" parent="Root/Inspector/InspectorScroll/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"Section"
 
-[node name="HypList" type="VBoxContainer" parent="Root/Inspector/VBox"]
+[node name="HypList" type="VBoxContainer" parent="Root/Inspector/InspectorScroll/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="HSeparator2" type="HSeparator" parent="Root/Inspector/InspectorScroll/VBox"]
+layout_mode = 2
+
+[node name="FilesTitle" type="Label" parent="Root/Inspector/InspectorScroll/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Section"
+
+[node name="FileList" type="VBoxContainer" parent="Root/Inspector/InspectorScroll/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="HSeparator2" type="HSeparator" parent="Root/Inspector/VBox"]
-layout_mode = 2
-
-[node name="FilesTitle" type="Label" parent="Root/Inspector/VBox"]
+[node name="FileScrim" type="ColorRect" parent="."]
 unique_name_in_owner = true
-layout_mode = 2
-
-[node name="FileList" type="VBoxContainer" parent="Root/Inspector/VBox"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/separation = 4
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.55)
 
 [node name="FileViewer" type="PanelContainer" parent="."]
 unique_name_in_owner = true
 visible = false
-layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -320.0
-offset_top = -240.0
-offset_right = 320.0
-offset_bottom = 240.0
-grow_horizontal = 2
-grow_vertical = 2
+layout_mode = 0
+offset_right = 640.0
+offset_bottom = 480.0
+theme_type_variation = &"FilePanel"
+clip_contents = true
 
 [node name="VBox" type="VBoxContainer" parent="FileViewer"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="FileTitle" type="Label" parent="FileViewer/VBox"]
-unique_name_in_owner = true
+[node name="TitleRow" type="HBoxContainer" parent="FileViewer/VBox"]
 layout_mode = 2
 
-[node name="FileText" type="RichTextLabel" parent="FileViewer/VBox"]
+[node name="FileTitle" type="Label" parent="FileViewer/VBox/TitleRow"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_vertical = 3
-bbcode_enabled = true
-selection_enabled = true
-deselect_on_focus_loss_enabled = false
+size_flags_horizontal = 3
+theme_type_variation = &"Heading"
+text_overrun_behavior = 3
 
-[node name="FileClose" type="Button" parent="FileViewer/VBox"]
+[node name="FileClose" type="Button" parent="FileViewer/VBox/TitleRow"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "UI_CLOSE"
+
+[node name="FileScroll" type="ScrollContainer" parent="FileViewer/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="FileHolder" type="VBoxContainer" parent="FileViewer/VBox/FileScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
 
 [node name="Toast" type="Label" parent="."]
 unique_name_in_owner = true
@@ -247,18 +347,20 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+theme_type_variation = &"OverlayPanel"
 
 [node name="Center" type="CenterContainer" parent="Overlay"]
 layout_mode = 2
 
 [node name="VBox" type="VBoxContainer" parent="Overlay/Center"]
-custom_minimum_size = Vector2(520, 0)
+custom_minimum_size = Vector2(400, 0)
 layout_mode = 2
 theme_override_constants/separation = 18
 
 [node name="OverlayTitle" type="Label" parent="Overlay/Center/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"Title"
 horizontal_alignment = 1
 
 [node name="OverlayText" type="Label" parent="Overlay/Center/VBox"]

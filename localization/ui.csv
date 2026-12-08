@@ -14,6 +14,10 @@ UI_RESTART,重新開始,Restart
 UI_CLOSE,關閉,Close
 UI_GAME_OVER,連線終止,Connection Terminated
 UI_NO_TOKENS,（Token 不足，無法回應）,(Not enough tokens to respond)
+UI_INSPECTOR,檢視,Inspect
+UI_STATUS_ONLINE,● 線上,● Online
+UI_STATUS_DISABLED,帳號狀態：已停用,Account status: disabled
+UI_STATUS_ENDED,工作階段已結束,Session ended
 UI_NONE,（無）,(none)
 UI_SPEED,F：切換快轉,F: toggle fast mode
 TOAST_MARK_MISS,這段文字看不出關聯。（-%d Token）,Nothing relevant here. (-%d tokens)
