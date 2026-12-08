@@ -10,13 +10,17 @@ extends Control
 ## Ways to connect (all produce the same draft):
 ##   drag a card onto another card / pull a line from the ring on a card's
 ##   right edge onto another card / click (or Enter on) cards one by one.
+##
+## Cards are typed: BoardCards.create() picks the class from the data's `kind`
+## (text, image, file, hypothesis — see scripts/ui/board/). Look and palette:
+## BoardStyle (scripts/ui/board/board_style.gd).
 
 signal infer_requested(ids: Array)
 signal closed
 
-const CARD_H := 126.0
-const MARGIN := 14.0
-const ZONE_HEAD := 18.0
+const CARD_H := BoardCard.BASE_H   # default height; some kinds are taller
+const MARGIN := 16.0
+const ZONE_HEAD := 30.0
 
 var canvas: BoardCanvas
 var cards: Dictionary = {}          # id -> BoardCard
@@ -178,8 +182,7 @@ func _layout(passes := 2) -> void:
 	if not is_equal_approx(new_w, _card_w):
 		_card_w = new_w
 		for c in cards.values():
-			c.custom_minimum_size = Vector2(_card_w, CARD_H)
-			c.size = Vector2(_card_w, CARD_H)
+			c.set_card_width(_card_w)
 	if _hint != null:
 		_hint.text = tr("UI_BOARD_HINT_SHORT") if _narrow else tr("UI_BOARD_HINT")
 	if passes > 0 and not _panel.size.is_equal_approx(target):
@@ -228,16 +231,10 @@ func hyp_edges_rebuild() -> void:
 
 
 func _add_card(id: String, hyp: bool) -> void:
-	var c := BoardCard.new()
+	var d := BoardCards.hypothesis_data(id) if hyp else BoardCards.clue_data(id)
+	var c := BoardCards.create(d, _card_w)
 	canvas.add_child(c)
-	if hyp:
-		var d := GameState.hypothesis_def(id)
-		var n: int = d.get("requires", []).size()
-		c.setup(id, d.name, d.desc, "◆ " + tr("UI_BOARD_HYP"), tr("UI_BOARD_HYP_FROM") % n, true, Vector2(_card_w, CARD_H))
-	else:
-		var d := GameState.clue_def(id)
-		var src: Dictionary = GameState.clue_sources.get(id, {})
-		c.setup(id, d.name, d.desc, String(src.get("who", "—")), String(src.get("when", "")), false, Vector2(_card_w, CARD_H))
+	canvas.raise_top()
 	c.clicked.connect(func(card): toggle_select(card.item_id))
 	c.dropped_on.connect(connect_cards)
 	cards[id] = c
@@ -254,7 +251,8 @@ func _queue_arrange() -> void:
 
 
 ## Auto-places cards the player has not moved: clues in a grid, hypotheses in a
-## column on the right (or below the clues when the board is narrow).
+## column on the right (or below the clues when the board is narrow). Rows are
+## as tall as their tallest card (image cards are taller).
 func _arrange() -> void:
 	_arrange_queued = false
 	if canvas == null or not visible:
@@ -263,9 +261,9 @@ func _arrange() -> void:
 	if w < 50.0:
 		return
 	var cw := _card_w
-	# generous gaps: connection lines must be visible between cards
+	# generous gaps: the threads must be visible between cards
 	var gx := 44.0 if cw > 180.0 else 24.0
-	var gy := gx * 0.7
+	var gy := gx * 0.8
 	var hyp_col := w >= 3.0 * cw + 3.0 * gx + 2.0 * MARGIN
 	var clue_w := w - 2.0 * MARGIN - ((cw + gx) if hyp_col else 0.0)
 	var cols := maxi(1, int(floor((clue_w + gx) / (cw + gx))))
@@ -274,44 +272,54 @@ func _arrange() -> void:
 	var hyp_ids: Array = []
 	for id in cards.keys():
 		(hyp_ids if cards[id].is_hyp else clue_ids).append(id)
-	var bottom := top
-	for i in clue_ids.size():
-		var c: BoardCard = cards[clue_ids[i]]
-		var home := Vector2(MARGIN + (i % cols) * (cw + gx), top + (i / cols) * (CARD_H + gy))
-		_place(c, home)
-		bottom = maxf(bottom, home.y + CARD_H)
-	var rows := int(ceil(clue_ids.size() / float(cols)))
-	var labels: Array = [[tr("UI_BOARD_CLUES"), Vector2(MARGIN, MARGIN + 11.0)]]
-	var hyp_top := top
+	var label_y := MARGIN + 14.0
+	var labels: Array = [[tr("UI_BOARD_CLUES"), Vector2(MARGIN + 8.0, label_y)]]
+	var bottom := _grid(clue_ids, cols, top, cw, gx, gy)
 	if hyp_ids.size() > 0:
 		if hyp_col:
-			labels.append([tr("UI_BOARD_HYPS"), Vector2(w - MARGIN - cw, MARGIN + 11.0)])
+			labels.append([tr("UI_BOARD_HYPS"), Vector2(w - MARGIN - cw + 8.0, label_y)])
+			var y := top
+			for id in hyp_ids:
+				var c: BoardCard = cards[id]
+				_place(c, Vector2(w - MARGIN - cw, y))
+				y += c.size.y + gy
+			bottom = maxf(bottom, y - gy)
 		else:
-			hyp_top = top + rows * (CARD_H + gy) + ZONE_HEAD + 8.0
-			labels.append([tr("UI_BOARD_HYPS"), Vector2(MARGIN, hyp_top - ZONE_HEAD + 8.0 - 4.0)])
-	for j in hyp_ids.size():
-		var c: BoardCard = cards[hyp_ids[j]]
-		var home: Vector2
-		if hyp_col:
-			home = Vector2(w - MARGIN - cw, top + j * (CARD_H + gy))
-		else:
-			home = Vector2(MARGIN + (j % cols) * (cw + gx), hyp_top + (j / cols) * (CARD_H + gy))
-		_place(c, home)
-		bottom = maxf(bottom, home.y + CARD_H)
+			var hyp_top := bottom + gy + ZONE_HEAD
+			labels.append([tr("UI_BOARD_HYPS"), Vector2(MARGIN + 8.0, hyp_top - ZONE_HEAD + 14.0)])
+			bottom = _grid(hyp_ids, cols, hyp_top, cw, gx, gy)
 	canvas.zone_labels = labels
 	canvas.custom_minimum_size.y = bottom + MARGIN
 
 
+## Places ids in a grid from y = top; returns the bottom of the last row.
+func _grid(ids: Array, cols: int, top: float, cw: float, gx: float, gy: float) -> float:
+	var y := top
+	var bottom := top
+	var i := 0
+	while i < ids.size():
+		var row_h := 0.0
+		for j in range(i, mini(i + cols, ids.size())):
+			var c: BoardCard = cards[ids[j]]
+			_place(c, Vector2(MARGIN + (j - i) * (cw + gx), y))
+			row_h = maxf(row_h, c.size.y)
+		bottom = y + row_h
+		y += row_h + gy
+		i += cols
+	return bottom
+
+
 func _place(c: BoardCard, home: Vector2) -> void:
 	if c.user_moved:
-		c.position = _clamp(c.position)
+		c.position = _clamp(c.position, c)
 	else:
 		c.position = home
 
 
-func _clamp(p: Vector2) -> Vector2:
+func _clamp(p: Vector2, c: BoardCard = null) -> Vector2:
+	var h := c.size.y if c != null else CARD_H
 	var max_x := maxf(0.0, canvas.size.x - _card_w)
-	var max_y := maxf(0.0, canvas.size.y - CARD_H)
+	var max_y := maxf(0.0, canvas.size.y - h)
 	return Vector2(clampf(p.x, 0.0, max_x), clampf(p.y, 0.0, max_y))
 
 
@@ -319,7 +327,7 @@ func _on_card_moved(id: String, pos: Vector2) -> void:
 	if not cards.has(id):
 		return
 	var c: BoardCard = cards[id]
-	c.position = _clamp(pos)
+	c.position = _clamp(pos, c)
 	c.user_moved = true
 
 

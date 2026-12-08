@@ -93,10 +93,10 @@ const SYSTEM_MONO := [...]
 
 - **線索卡片**：線索名稱 + **來源標籤**（誰說的／哪個檔案）+ **遊戲內時間**。來源在標記時自動記錄
   （訊息 → 說話者與該訊息的時間；檔案 → 檔名與標記當下的工作階段時間；劇本 `give_clue` → 目前工作階段的使用者）。
-- **推論節點**：成立的推論是獨立的卡片（◆），放在右側（板子太窄時放在線索下方），並以線連到它的每一條線索卡片。
+- **推論節點**：成立的推論是獨立的卡片（牛皮紙＋紅框＋紅色「推論」章），放在右側（板子太窄時放在線索下方），並以紅線連到它的每一條線索卡片。
 - **連結的三種方式**（結果完全相同，都是「草稿」）：
   1. 把一張卡片**拖到另一張卡片上**放開；
-  2. 從卡片右側的 **○** 拉出一條線，放到另一張卡片上；
+  2. 從卡片右側的 **○**（鐵環）拉出一條紅線，放到另一張卡片上；
   3. **點選**卡片（或鍵盤 Tab 切換焦點後按 Enter／Space），依序選取的卡片會自動連成一串（無障礙的備用操作）。再點一次取消。
 - 把卡片拖到空白處可以**自由擺放**（擺過的卡片不會再被自動排列移動）。
 - 連好後按「**推論**」：規則、花費、「方向對了但還缺什麼」的提示**完全沿用** `GameState.try_hypothesis()`。
@@ -106,9 +106,50 @@ const SYSTEM_MONO := [...]
   開啟推論板會先關掉抽屜／檔案視窗。
 - 檢視面板只保留精簡的**線索數量與名稱清單**（滑鼠移上去看說明）和推論清單。
 
-程式：`scripts/ui/evidence_board.gd`（面板、草稿、排列）、`board_card.gd`（卡片與拖曳）、`board_canvas.gd`（連線繪製）。
+程式：`scripts/ui/evidence_board.gd`（面板、草稿、排列）、`board_card.gd`（卡片基底：互動、紙張、拖曳）、
+`board_canvas.gd`（軟木板、紅線、圖釘）、`scripts/ui/board/`（卡片種類、外觀）。
 `main.gd` 的 `_run_infer(ids)` 負責呼叫規則並給回饋。卡片寬度、間距在 `evidence_board.gd` 最上面的常數。
-卡片外觀是 `UITheme.V_BCARD*`（只用既有色盤）。
+
+### 外觀：證據板（紅線＋圖釘）
+
+- **板面**：暗色軟木（程式產生的可拼接雜訊貼圖，無外部素材）＋上方一盞冷白檯燈的光暈＋四周暗角；
+  卡片上方也有一層很淡的暗角，讓整張板子像在昏暗房間裡，但文字仍清楚。
+- **卡片是紙**：每張卡片依 id 固定一個小角度（±1.4°）**只歪斜紙張**，文字不旋轉（保持銳利）；
+  紙張有陰影、細紙紋，滑鼠移上去或選取時陰影變大（像被拿起）。頂端一顆圖釘（顏色依 id 固定）。
+- **紅線**：連結是一條略微下垂的紅線（二次曲線＋陰影＋纖維高光），兩端各用一顆小紅圖釘釘在
+  「面向對方的卡片邊緣內側」。紅線貼在軟木上、**從卡片底下穿過**，所以永遠不會蓋住卡片文字。
+  草稿＝亮紅、較粗；已成立的推論連線＝暗紅、較細，並有畫出動畫。拉線時那條線拿在手上（在最上層），
+  線頭是一顆跟著滑鼠的圖釘。
+- **選取**＝青色外框（IRIS 的顏色：系統在標示你選的東西）；拖到卡片上準備放下＝紅框；推論失敗＝紙張變暗紅＋紅框＋抖動。
+- 色盤、紙色、紅線顏色、歪斜角度、圖釘大小都在 `scripts/ui/board/board_style.gd`（`BoardStyle`），與全域 `UITheme` 分開。
+  （`UITheme.V_BCARD*` 已不再使用。）
+
+### 卡片種類（`kind`）
+
+| kind | 類別 | 樣子 | 額外欄位 |
+|---|---|---|---|
+| `text`（預設） | `TextClueCard` | 索引卡：藍色打字章（來源）＋時間＋紅色表頭線＋橫線 | — |
+| `image` | `ImageClueCard` | 拍立得：照片＋手寫說明（線索名稱）＋來源 · 時間；比文字卡高 | `image`：`Texture2D`／`Image`／`res://`、`user://` 路徑；`caption`（可省略，預設線索名稱） |
+| `file` | `FileSnippetCard` | 連續報表紙：檔名章、線索名稱、幾行等寬字摘錄 | `snippet`（可省略，預設說明） |
+| `hypothesis` | `HypothesisCard` | 牛皮紙＋紅框＋紅色「推論」章、結論、由幾條線索推得 | （推論節點專用） |
+
+卡片資料（`BoardCards.clue_data(id)`）＝ `{id, kind, title, desc, who, when, …}`，`kind` 與額外欄位的來源（後者覆蓋前者）：
+
+1. 線索定義 `GameState.defs.clues[id]` 的欄位（例如 `{"kind": "image", "image": "res://…"}`）。
+   目前 `@clue` 語法只有三欄（`chat_script_parser.gd` 未解析 kind），劇本要用圖片線索時需在 parser 加一欄或選項。
+2. 加入線索時的來源 `GameState.add_clue(id, {kind:…, who:…, when:…, card: {kind: "image", image: <Texture2D>, title: "…"}})`
+   的 `card` 字典——給執行中產生的線索用（例如玩家在畫面上框選的區域、截圖）。
+
+不認得的 `kind` 會退回 `text`（並印出警告）。測試用圖片：`tests/fixtures/board_photo.png`（程式產生，非外部素材）。
+
+**新增一種卡片**（例如行事曆片段 `calendar`）：
+
+1. 在 `scripts/ui/board/` 新增 `calendar_clue_card.gd`：`extends BoardCard`，實作
+   `_build(d)`（用 `_ink_label()`／`_add_stamp()` 建內容；字型用 `UITheme.V_*` 字級 token，顏色用 `BoardStyle.INK*`），
+   視需要覆寫 `card_height(w)`（較高的卡片，排列會自動以每列最高的卡片計算）、`_paper_color()`、`_draw_paper(r)`（紙上的裝飾，已套用歪斜）。
+2. 在 `scripts/ui/board/board_cards.gd` 的 `KINDS` 加一行 `"calendar": preload(".../calendar_clue_card.gd")`。
+3. 在 `tests/board_test.gd` 的「card kinds」段加一個測試。
+互動（點選、拖曳、拉線、放下、失敗閃爍）都在基底 `BoardCard`，新種類不用處理。
 
 ---
 
@@ -172,7 +213,8 @@ const SYSTEM_MONO := [...]
 |---|---|
 | `scripts/ui/ui_theme.gd` | 色盤、字體、字級、斷點、Theme |
 | `scripts/ui/main.gd` / `scenes/main.tscn` | 主畫面、版面切換、對話與檢視面板、時鐘、標題卡 |
-| `scripts/ui/evidence_board.gd`、`board_card.gd`、`board_canvas.gd` | 推論板（面板、卡片與拖曳、連線） |
+| `scripts/ui/evidence_board.gd`、`board_card.gd`、`board_canvas.gd` | 推論板（面板、卡片基底與拖曳、軟木板／紅線／圖釘） |
+| `scripts/ui/board/` | 推論板的卡片種類（`board_cards.gd` 對照表）與外觀（`board_style.gd`） |
 | `scripts/ui/motion.gd`、`prefs.gd` | 動畫時間（快轉／減少動態）、玩家偏好（靜音、減少動態） |
 | `scripts/autoload/sfx.gd` | 程式合成音效、bus、靜音 |
 | `scripts/ui/avatar.gd` | 圓形頭像（含 `ghost` 灰階＋閃爍） |
@@ -190,20 +232,24 @@ Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/run_sto
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/ui_smoke.gd
 # 檔案類型、標記、斷點（headless）
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/file_views_test.gd
-# 推論板（連結→推論成功／失敗）、訊息層次、時鐘、減少動態、音效合成（headless）
+# 推論板（連結→推論成功／失敗、卡片種類、紅線圖釘位置）、訊息層次、時鐘、減少動態、音效合成（headless）
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/board_test.gd
 # 推論板的真實滑鼠事件：點選、卡片拖到卡片、從 ○ 拉線、拖到空白處（headless）
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/board_drag_test.gd
 # 截圖（會開視窗）：1920×1080、1280×720、1100×700、900×700、520×760 → tests/screenshots/
-#   另含 board_*（推論板）、chat_lin_*（IRIS 主控台區塊、思考、時間戳）
+#   另含 board_*（推論板，1920／1280／900／520）、chat_lin_*（IRIS 主控台區塊、思考、時間戳）
 Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot.gd
 Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot.gd -- scale=1.5   # 模擬 HiDPI
+# 只截推論板（會開視窗、不跑劇本，較快）：文字／圖片／檔案卡、拉線中、推論失敗 → board_demo_*
+Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/board_screenshot.gd
 ```
 
 自動測試**無法**測到（請手動確認）：
 
 - 實際用滑鼠拖曳選取文字、右鍵標記的手感、頭像閃爍的視覺感受、縮放視窗時的拖曳過程。
 - 推論板：拖曳時的手感與預覽、拖到板子邊緣、很多張卡片時的捲動、觸控螢幕。
+- 推論板外觀：紅線下垂的程度、紅線從卡片底下穿過是否自然、紙張歪斜角度、暗角強度（在實際螢幕亮度下）；
+  卡片很多、連線交錯時是否仍看得清楚；滑鼠移上去時陰影變化。
 - **音效的聽感**（音量比例、鍵盤聲是否煩人、嗡鳴是否太明顯）、靜音是否真的無聲。
 - **動畫的節奏**（逐字速度、標題卡停留時間、滑入距離）；截圖只能看靜止畫面。
 - 4K／HiDPI 下推論板的版面。

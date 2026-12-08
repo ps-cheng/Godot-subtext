@@ -112,7 +112,7 @@ func _run() -> void:
 	await _frames(60)
 	main.board.connect_cards("note_dont_ask", "chen_usb")
 	main.board.toggle_select("langheng")
-	for s in [SIZES[1], SIZES[3], SIZES[4]]:
+	for s in [SIZES[0], SIZES[1], SIZES[3], SIZES[4]]:
 		await _resize(s)
 		await _frames(6)
 		await _shot("board", s)
