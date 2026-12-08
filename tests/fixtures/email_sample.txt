@@ -1,0 +1,15 @@
+---
+type: email
+from: 周承瀚 <zhou.cheng-han@veris.example>
+to: 林經理 <lin@langheng.example>
+cc: 財務部歸檔
+date: 3/15（一）14:52
+subject: Q1 [clue=langheng]顧問費[/clue]請款
+---
+林經理您好：
+
+本公司 Q1 資料策略諮詢費用共計新台幣 4,800,000 元，敬請於本月底前開立發票。
+服務內容：[clue=vague_invoice]資料策略諮詢[/clue]。
+
+謝謝。
+周承瀚
