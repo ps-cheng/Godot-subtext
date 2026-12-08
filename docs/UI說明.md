@@ -133,36 +133,78 @@ const SYSTEM_MONO := [...]
 
 所有動畫時間都經過 `scripts/ui/motion.gd` 的 `Motion.t(秒數)`：
 
-- **訊息**：人類泡泡滑入＋淡入；IRIS 區塊淡入後逐字打出（約 46 字／秒，最長 2.2 秒）並顯示游標；思考／系統淡入。
+- **訊息**：人類泡泡滑入＋淡入；IRIS 區塊淡入後像 AI 串流輸出一樣**快速分塊顯示**（每個畫面數個字、速度略有起伏），
+  整則回覆約 0.3–0.8 秒（字數 ÷ 110 字／秒，限制在 0.3–0.8 秒；常數 `IRIS_CPS`、`IRIS_STREAM_MIN/MAX` 在 `main.gd`）並顯示游標；思考／系統淡入。
 - **打字中**：底部「X 正在輸入…▌」游標閃爍。
 - **工作階段開始**：標題卡，顯示日期時間（例：`3/16（二）02:13`）、名字、職稱，淡入 → 停留 → 淡出（約 2 秒）。
 - **切換工作階段**：訊息區與頭像淡入。
 - **覆蓋層**：檔案視窗、遊戲結束／章節結束、窄版抽屜、推論板淡入。
-- **快轉 `F`**：所有動畫縮到 15%（`Motion.FAST_SCALE`）、IRIS 不逐字、不發打字音。
-- **減少動態 `R`**：所有動畫與逐字顯示都改成瞬間完成、不顯示標題卡、游標不閃爍。設定存在 `user://settings.cfg`；
+- **快轉 `F`**：所有動畫縮到 15%（`Motion.FAST_SCALE`）、IRIS 回覆直接顯示、不發打字音。
+- **減少動態 `R`**：所有動畫與串流顯示都改成瞬間完成、不顯示標題卡、游標不閃爍、頭像 ghost 不閃爍。設定存在 `user://settings.cfg`；
   預設值在 `Prefs.REDUCE_MOTION_DEFAULT`（`scripts/ui/prefs.gd`）。
 
-（頭像的 ghost 閃爍屬於角色外觀，不受 `R` 影響。）
 
 ---
 
 ## 音效（Sfx）
 
-全部**程式合成**，沒有任何下載或錄製的音檔：`scripts/autoload/sfx.gd`（autoload 名稱 `Sfx`）在啟動時用程式生成 `AudioStreamWAV`。
+預設全部**程式合成**（柔和的正弦／鈴聲、低通濾波、平滑起音，沒有刺耳的方波或雜訊）：`scripts/autoload/sfx.gd`（autoload 名稱 `Sfx`）。
+**每一個音效都有名字，而且都可以用真實音檔取代**（見下）。
 
-| 聲音 | 何時 | 做法 |
+### 音效清單與檔名
+
+| 名字（檔名） | 何時播放 | 預設合成 |
 |---|---|---|
-| 鍵盤聲 `tick` | 人類「正在輸入」、IRIS 逐字輸出 | 3 種短促的高通雜訊＋低頻悶響，音高隨機微調 |
-| 通知 `notify` | 收到人類新訊息 | 兩個柔和的正弦音（五度），冷、空 |
-| 點擊 `click` | 任何按鈕 | 極短的 12 ms 滴聲 |
-| 錯誤 `error` | 標記失敗、推論失敗、遊戲結束 | 兩個下行的低音，略微失諧 |
-| 線索 `clue` / 成功 `success` | 標記成功／推論成立、章節結束 | 上行五度／三音琶音 |
-| 環境嗡鳴 `hum` | 一直循環 | 55 Hz 雙音（相差 0.5 Hz 的緩慢拍頻）＋八度，4 秒無縫迴圈，音量極低 |
+| `notify` | **人類**傳來一則訊息：**每則一次**（不是每個字） | 兩個柔和鈴聲上行（G5→D6），約 0.4 秒，類似簡訊提示音 |
+| `iris_reply` | **IRIS** 回覆：**每則一次**，回覆開始串流時播放（快轉 `F`／減少動態 `R` 時不播） | 約 0.4 秒、8 下輕柔的鍵盤敲擊，節奏不規則、逐漸收尾 |
+| `click` | 任何按鈕 | 極短、很輕的圓潤滴聲 |
+| `error` | 標記失敗、推論失敗、遊戲結束 | 兩個下行的低音（低通，圓潤） |
+| `clue` | 標記線索成功 | 兩個上行鈴聲（C5→G5） |
+| `success` | 推論成立、章節結束 | 三音上行琶音 |
+| `hum` | 一直循環的環境嗡鳴 | 55 Hz 雙音緩慢拍頻，4 秒無縫迴圈，音量極低 |
+| `tick0` `tick1` `tick2` | （遊戲不直接播放）單一鍵盤敲擊，只是合成 `iris_reply` 的材料 | 輕柔的低通雜訊＋圓潤低頻 |
 
-- 音量集中在 `sfx.gd` 最上面：`MASTER_DB`（主音量）、`SFX_DB`、`AMBIENT_DB`。執行時會建立 `SFX`、`Ambient` 兩條 bus，送往 Master。
+人類「正在輸入…」的過程**沒有聲音**；IRIS 回覆也沒有逐字的「答答答」。
+
+**密度限制**：同一個音效在最短間隔內（`sfx.gd` 的 `MIN_GAP`：`notify` 0.45 秒、`iris_reply` 0.5 秒、`click` 0.06 秒、
+`error`／`clue` 0.4 秒、`success` 0.5 秒）再次觸發會被忽略，所以不會出現快速重複的聲音。
+
+### 換成真實音檔
+
+把檔案放進 **`assets/sfx/`**，檔名就是上表的名字，副檔名 `.wav`、`.ogg` 或 `.mp3`（同名時依序找 wav → ogg → mp3）：
+
+```
+assets/sfx/notify.wav       人類訊息音
+assets/sfx/iris_reply.ogg   IRIS 回覆的打字聲（一段完整的短音檔，不要是單一按鍵）
+assets/sfx/hum.ogg          環境嗡鳴（會自動設為循環）
+```
+
+- 有檔案就用檔案，**沒有就用合成**，所以可以只換其中幾個。不用改任何程式。
+- 用 Godot 編輯器開一次專案（或執行 `Godot --headless --path . --import`）讓它匯入；若尚未匯入，遊戲也會在執行時直接讀取檔案。
+- 請確認音檔授權允許隨遊戲散布。建議每個音效 0.2–0.8 秒（`hum` 除外）。檔案的音量太大或太小時，用 `VOLUME_DB` 微調。
+- 音量：`sfx.gd` 最上面的 `MASTER_DB`、`SFX_DB`、`AMBIENT_DB`，以及各音效個別的 `VOLUME_DB`。執行時會建立 `SFX`、`Ambient` 兩條 bus，送往 Master。
 - **`M` 靜音**（Master bus 靜音，設定記在 `user://settings.cfg`）。
-- 想換音色：改 `_build_streams()` 裡的參數（頻率、衰減、時長），或把 `assets/sfx/*.wav` 載入後取代 `_streams[...]`。
-- 想在別處加音效：`Sfx.click()` / `Sfx.error()` / `Sfx.notify()` …（見 `sfx.gd` 的 public API）。
+- 想在別處加音效：`Sfx.click()` / `Sfx.notify()` / `Sfx.iris_reply()` …（見 `sfx.gd` 的 public API）。新增名字：在 `_build_streams()` 加一個合成（或先放一個檔案也要有合成備援）與 `MIN_GAP`。
+
+---
+
+## 狀態（Presence）與頭像
+
+每個角色有類似 Discord 的狀態：**線上**（綠點）、**閒置**（黃點）、**請勿打擾**（紅點）、**離線**（灰點），外加一行自訂狀態文字。
+
+- 狀態點畫在頭像右下角：左側工作階段清單（寬版與窄版）每個頭像、標題列的頭像都有。點的形狀也不同（紅點有橫槓、灰點是空心、黃點有缺口），不只靠顏色。
+- 標題列名字下方的文字就是狀態文字，顏色跟著狀態；沒有自訂文字時顯示預設：`● 線上` `● 閒置` `● 請勿打擾` `● 離線`（工作階段結束且離線時顯示「工作階段已結束」）。滑鼠移到清單項目上也看得到。
+- 顏色：`UITheme.PRESENCE_ONLINE / IDLE / DND / OFFLINE`；文字：`localization/ui.csv` 的 `UI_STATUS_*`。
+- 劇本怎麼控制（`@character presence=…`、`do presence(…)`）見 `docs/寫作指南.md`。狀態存在 `GameState.presence`，改變時發出 `presence_changed`。
+
+### 頭像閃爍（已修正的 bug）
+
+**原因**：`Avatar` 為了 ghost（陳立）效果寫了 `_process`，內容是透明度脈動＋隨機「故障」閃爍＋橫向抖動；
+Godot 只要腳本定義了 `_process`，節點進入場景樹時就**自動開啟處理**，而 `setup()` 裡關掉的 `set_process(false)` 發生在進入場景樹之前，被覆蓋了。
+結果**每一個**頭像（包含左側清單的全部）都在跑 ghost 的閃爍。（不是清單被重建、也不是 tween。）
+
+**修正**：`Avatar._ready()` 重新同步處理狀態；現在只有 `flicker = true` 的 ghost 頭像才會動，而 `flicker` 只有**標題列頭像**會開。
+左側清單的頭像永遠是靜態的（ghost 只是灰階虛線外觀）；一般角色的頭像不會有任何動畫。標題列的 ghost 閃爍（頭像與狀態列）維持輕微，且**會被「減少動態 `R`」關掉**。
 
 ---
 
@@ -174,8 +216,8 @@ const SYSTEM_MONO := [...]
 | `scripts/ui/main.gd` / `scenes/main.tscn` | 主畫面、版面切換、對話與檢視面板、時鐘、標題卡 |
 | `scripts/ui/evidence_board.gd`、`board_card.gd`、`board_canvas.gd` | 推論板（面板、卡片與拖曳、連線） |
 | `scripts/ui/motion.gd`、`prefs.gd` | 動畫時間（快轉／減少動態）、玩家偏好（靜音、減少動態） |
-| `scripts/autoload/sfx.gd` | 程式合成音效、bus、靜音 |
-| `scripts/ui/avatar.gd` | 圓形頭像（含 `ghost` 灰階＋閃爍） |
+| `scripts/autoload/sfx.gd`、`assets/sfx/` | 音效（程式合成，可用 `assets/sfx/<名字>.wav|ogg` 取代）、bus、靜音 |
+| `scripts/ui/avatar.gd` | 圓形頭像（`ghost` 灰階、標題列閃爍、狀態點） |
 | `scripts/ui/file_doc.gd` | 檔案 front matter 與各類型的解析 |
 | `scripts/ui/file_view.gd`、`calendar_view.gd` | 各檔案類型的畫面 |
 
@@ -194,6 +236,10 @@ Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/file_vi
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/board_test.gd
 # 推論板的真實滑鼠事件：點選、卡片拖到卡片、從 ○ 拉線、拖到空白處（headless）
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/board_drag_test.gd
+# 狀態（presence）指令、陳立的狀態轉換、頭像不閃爍、IRIS 串流速度、音效檔取代（headless）
+Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/presence_test.gd
+# 狀態點截圖（會開視窗）：陳立「已停用」與「啟用中」兩個時刻，1280×720 與 520×760 → tests/screenshots/presence_*
+Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot_presence.gd
 # 截圖（會開視窗）：1920×1080、1280×720、1100×700、900×700、520×760 → tests/screenshots/
 #   另含 board_*（推論板）、chat_lin_*（IRIS 主控台區塊、思考、時間戳）
 Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot.gd
@@ -204,6 +250,8 @@ Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot.gd -- s
 
 - 實際用滑鼠拖曳選取文字、右鍵標記的手感、頭像閃爍的視覺感受、縮放視窗時的拖曳過程。
 - 推論板：拖曳時的手感與預覽、拖到板子邊緣、很多張卡片時的捲動、觸控螢幕。
-- **音效的聽感**（音量比例、鍵盤聲是否煩人、嗡鳴是否太明顯）、靜音是否真的無聲。
-- **動畫的節奏**（逐字速度、標題卡停留時間、滑入距離）；截圖只能看靜止畫面。
+- **音效的聽感**（人類訊息音是否悅耳、IRIS 打字聲是否太長／太吵、整體音量、嗡鳴是否太明顯）、靜音是否真的無聲、換上真實音檔後的音量。
+- **動畫的節奏**（IRIS 串流速度的感覺、標題卡停留時間、滑入距離）；截圖只能看靜止畫面。
+- **頭像是否還會閃爍**（左側清單應完全靜止；只有陳立的標題列會輕微閃爍）。
+- **狀態點**在不同縮放／窄版下是否清楚。
 - 4K／HiDPI 下推論板的版面。
