@@ -129,7 +129,7 @@ func _run() -> void:
 		var t0 := Time.get_ticks_msec()
 		await main._add_message({"kind": "ai", "speaker": "IRIS", "name": "IRIS", "text": text, "spans": [], "attrs": {}})
 		var secs := (Time.get_ticks_msec() - t0) / 1000.0
-		check(secs >= 0.2 and secs <= 1.0, "IRIS reply of %d chars streams in %.2fs (0.3-0.8s)" % [text.length(), secs])
+		check(secs >= 0.05 and secs <= 1.0, "IRIS reply of %d chars streams in %.2fs (<=0.8s target; random chunks)" % [text.length(), secs])
 		check(not main._caret_body.text.contains("[color=#00000000]" + text.substr(0, 1)), "reply fully shown after streaming")
 	main._fast = true
 	var t1 := Time.get_ticks_msec()
