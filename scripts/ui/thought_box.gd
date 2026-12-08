@@ -1,51 +1,76 @@
 class_name ThoughtBox
 extends Control
-## IRIS's inner monologue. `思考:` lines are NOT written into the chat log; they
-## appear here: a fixed IRIS avatar (AiAvatar, shape "hex") in the bottom-left
-## corner and a thought bubble next to it. See docs/UI說明.md「IRIS 思考框」.
+## The IRIS zone (IRIS 區): a game-style band across the whole bottom of the
+## window that shows IRIS's inner monologue. `思考:` lines are NOT written into
+## the chat log; they appear here. Choices stay in the chat column.
+## See docs/UI說明.md「IRIS 區」.
 ##
-## Speakers: ONE fixed slot. IRIS ("iris") is the default. Another AI (the
-## planned hint agent) is registered once with add_speaker(id, {name, head,
-## color, shape, image, sound}); set_speaker(id) then swaps the avatar's
-## look and the bubble's border colour + header in place, and set_speaker("iris")
-## reverts. add_thought(..., speaker = id) switches automatically (and a
-## speaker change starts a new bubble); clear_bubble() (new session) reverts to
-## IRIS. History lines of other speakers carry a name tag.
+## Layout (geometry()): the zone is ZONE_RATIO of the window height (clamped);
+## a hexagon-framed portrait (IrisPortrait) sits bottom-left, PORTRAIT_RATIO x
+## the zone height, so its top protrudes above the zone. The zone's top border
+## wraps around the portrait's frame, then runs straight across. main.gd
+## shortens the sidebar / chat / inspector to end at the zone's top and keeps
+## the chat's bottom row (typing line + choices) clear of the protrusion.
 ##
-## Bubble rules
-##   * consecutive 思考 lines form one "burst": they stack in the same bubble
-##     (at most MAX_LINES, older ones scroll off — they stay in the history);
-##     the next burst (after any other message) replaces the bubble.
-##   * wide / medium: the bubble stays until the next thought; after DIM_AFTER
-##     seconds it dims to DIM_ALPHA (hover restores it).
-##   * narrow (< 960): the bubble floats over the chat, so it hides after
-##     HIDE_AFTER_NARROW seconds. A new session clears the bubble.
-##   * appear = short fade + rise + a pulse ring on the avatar (Motion.t: F
-##     shortens it, R removes it) and the `think` sound (Sfx, rate limited;
-##     not played in fast mode).
-## History: click the avatar, the bubble's 「紀錄」 button, or press H. All
-## thoughts of this run, grouped by session. Lines are markable like messages.
-## Mood: `do iris_mood("uneasy")` tints IRIS's avatar + bubble (MOODS).
+## Thoughts: consecutive 思考 lines form one "burst" and stack (at most
+## MAX_LINES, older ones dimmed / scrolled); the next burst replaces them.
+## Each line is revealed like game dialogue (THOUGHT_CPS chars/s; F = fast mode
+## and R = reduce motion show it at once; a click on the text finishes it).
+## The portrait is "thinking" while a line reveals. A thought stays until the
+## next one, a new session, or THOUGHT_HOLD seconds after the conversation has
+## moved on (note_message()); hovering the text keeps it.
+## Idle: with no current thought the zone shows idle quips (IrisIdle, story
+## file IDLE_FILE), a new one every IDLE_MIN–IDLE_MAX s, dimmer than thoughts.
+## `do iris_quiet(true)` (quiet) shows QUIET_TEXT instead.
 ##
-## Layout is done by main.gd through place(); this node is a full-rect,
-## mouse-transparent layer, its children are positioned absolutely.
+## Speakers: ONE slot. IRIS ("iris") is the default. Another AI (the planned
+## hint agent) is registered with add_speaker(id, {name, head, color, shape,
+## image, sound}); set_speaker(id) swaps the portrait look, the zone's border
+## colour and the name plate in place; set_speaker("iris") reverts.
+## add_thought(..., by = id) switches automatically (a speaker change starts a
+## new burst); clear_bubble() (new session) reverts to IRIS.
+## History: click the portrait, the 「紀錄 H」 button, or press H. All thoughts
+## of this run, grouped by session. Lines are markable like messages.
+## Mood: `do iris_mood("uneasy")` tints the zone + frame (MOODS) and sets the
+## portrait's state (MOOD_FACE).
+##
+## This node is a full-rect, mouse-transparent layer; main.gd calls place().
 
 signal history_toggled(open: bool)
+signal reveal_done
 
+## Zone height = window height x ZONE_RATIO (narrow: ZONE_RATIO_NARROW), clamped
+## to [ZONE_MIN_H, ZONE_MAX_H]; the portrait is PORTRAIT_RATIO x that, at most
+## PORTRAIT_MAX_W of the window width wide and at least PORTRAIT_MIN_H tall (the
+## zone follows the portrait when one of those limits applies).
+const ZONE_RATIO := 0.25
+const ZONE_RATIO_NARROW := 0.2
+const ZONE_MIN_H := 80.0
+const ZONE_MAX_H := 300.0
+const PORTRAIT_RATIO := 1.5
+const PORTRAIT_MIN_H := 120.0
+const PORTRAIT_MAX_W := 0.34
+const FRAME_GAP := 6.0        # portrait frame -> zone border
+const CHAMFER := 18.0         # cut corner at the zone's top-right
 const MAX_LINES := 4
-const DIM_AFTER := 10.0
-const DIM_ALPHA := 0.55
-const HIDE_AFTER_NARROW := 8.0
-const BUBBLE_MAX_W := 380.0
-const HISTORY_MAX_W := 480.0
-## IRIS mood -> accent colour of the avatar and the bubble. Names are also
-## validated by ChatRunner.IRIS_MOODS (keep both lists in sync).
+const THOUGHT_CPS := 45.0
+const THOUGHT_HOLD := 18.0
+const IDLE_MIN := 20.0
+const IDLE_MAX := 40.0
+const IDLE_FILE := "iris_idle.txt"
+const QUIET_TEXT := "……"
+const HISTORY_MAX_W := 520.0
+const ZONE_BG := Color("0c1215")
+## IRIS mood -> accent colour of the zone border, portrait frame and name
+## plate. Names are also validated by ChatRunner.IRIS_MOODS (keep in sync).
 const MOODS := {
 	"calm": Color("6fd3e0"),     # default: cold cyan
 	"cold": Color("9fb8cc"),     # colder, almost grey
 	"uneasy": Color("d9b45f"),   # amber
 	"alert": Color("e05a5a"),    # red
 }
+## IRIS mood -> portrait state (IrisPortrait.STATES).
+const MOOD_FACE := {"calm": "neutral", "cold": "neutral", "uneasy": "uneasy", "alert": "glitch"}
 
 ## Supplied by main.gd:
 ##   make_label(rich: {text, spans}, source: Dictionary) -> RichTextLabel (markable)
@@ -57,38 +82,64 @@ const IRIS := "iris"
 
 ## Every thought of this run: {text, spans, who, session, stamp, speaker}.
 var entries: Array = []
-## speaker id -> {name, head, color, shape, image, sound}. "iris" is built in
-## (its colour follows the mood); see add_speaker().
+## speaker id -> {name, head, color, shape, image, sound}. "iris" is built in.
 var speakers := {}
-## Who the box currently shows (avatar look + bubble colour). See set_speaker().
+## Who the zone currently shows (portrait + border colour). See set_speaker().
 var speaker := IRIS
-## The single avatar slot (IRIS, or the current speaker's look).
-var avatar: AiAvatar
-var bubble: PanelContainer
+## The single portrait slot (IRIS, or the current speaker's look).
+var portrait: IrisPortrait
+## The current thought's lines (hidden while idle).
+var bubble: ScrollContainer
 var history: PanelContainer
+var idle: IrisIdle
+## Chapter number for the idle quips' [ch=] tag (prologue = 0); set by main.
+var chapter := 0
+## When set, the portrait shows this state regardless of mood (for scripts /
+## the hint agent later); "" = automatic.
+var face_override := "":
+	set(v):
+		face_override = v
+		_update_face()
 var mood := "calm":
 	set(v):
 		mood = v if MOODS.has(v) else "calm"
 		_apply_mood()
+## do iris_quiet(true): no idle quips (QUIET_TEXT instead).
+var quiet := false:
+	set(v):
+		quiet = v
+		if bubble != null and not _current:
+			_show_idle(false)
 
-var _caption: Label
+var _head: HBoxContainer
+var _plate: PanelContainer
 var _bubble_head: Label
-var _bubble_list: VBoxContainer
 var _history_btn: Button
+var _bubble_list: VBoxContainer
+var _idle_label: Label
 var _history_list: VBoxContainer
 var _history_title: Label
 var _history_close: Button
 var _catcher: Control
 var _bubble_lines: Array = []      # [{row, label}]
-var _lines_by := IRIS              # speaker of the lines now in the bubble
+var _lines_by := IRIS
 var _history_labels: Array = []
 var _narrow := false
-var _bubble_area := Rect2()
-var _avatar_rect := Rect2()
+var _geo := {}
+var _zone_poly := PackedVector2Array()
+var _border_runs: Array = []
 var _token := 0
-var _dimmed := false
-var _hovering := false
 var _tween: Tween
+var _idle_tween: Tween
+var _reveal_tween: Tween
+var _reveal_label: RichTextLabel
+var _revealing := false
+var _current := false              # a thought is on screen
+var _moved := false                # another message arrived since the last thought
+var _held := 0.0
+var _hovering := false
+var _idle_left := 0.0
+var _idle_line := {}
 
 
 func _init() -> void:
@@ -98,53 +149,92 @@ func _init() -> void:
 
 func _ready() -> void:
 	_build()
+	_load_idle()
 	_apply_mood()
+	_next_idle()
+
+
+# ---------------------------------------------------------------- geometry
+
+## Where everything goes for a viewport of size vp:
+##   zone_h, zone_top     — the straight part of the zone
+##   portrait             — Rect2 of the hexagon (IrisPortrait)
+##   frame                — the hexagon grown by FRAME_GAP (the border wraps it)
+##   frame_top, frame_right
+##   text                 — Rect2 of the text area (name plate + lines)
+static func geometry(vp: Vector2, narrow: bool) -> Dictionary:
+	var edge := 8.0 if narrow else 14.0
+	var zone_h := clampf(vp.y * (ZONE_RATIO_NARROW if narrow else ZONE_RATIO), ZONE_MIN_H, ZONE_MAX_H)
+	var ph := zone_h * PORTRAIT_RATIO
+	ph = minf(ph, vp.x * PORTRAIT_MAX_W / IrisPortrait.HEX_ASPECT)
+	ph = maxf(ph, PORTRAIT_MIN_H)
+	zone_h = ph / PORTRAIT_RATIO
+	var pr := Rect2(edge, vp.y - edge * 0.5 - ph, ph * IrisPortrait.HEX_ASPECT, ph).abs()
+	pr = Rect2(pr.position.round(), pr.size.round())
+	var grown := Geometry2D.offset_polygon(IrisPortrait.hex_points(pr), FRAME_GAP, Geometry2D.JOIN_MITER)
+	var frame: PackedVector2Array = grown[0] if grown.size() > 0 else IrisPortrait.hex_points(pr)
+	var zone_top := roundf(vp.y - zone_h)
+	var pad := 10.0 if narrow else 16.0
+	var tx := pr.end.x + FRAME_GAP + (14.0 if narrow else 24.0)
+	var text := Rect2(tx, zone_top + pad, maxf(vp.x - tx - pad - CHAMFER * 0.5, 40.0), maxf(zone_h - pad * 1.6, 30.0))
+	return {
+		"zone_h": zone_h, "zone_top": zone_top, "portrait": pr, "frame": frame,
+		"frame_top": pr.position.y - FRAME_GAP / sin(PI / 3.0), "frame_right": pr.end.x + FRAME_GAP,
+		"text": text,
+	}
 
 
 func _build() -> void:
-	speakers[IRIS] = {"name": "IRIS", "head": tr("UI_THOUGHT_HEAD"), "color": MOODS.calm, "shape": "hex", "sound": "think"}
-	avatar = AiAvatar.new()
-	avatar.shape = "hex"
-	avatar.tooltip_text = tr("UI_THOUGHTS_TIP")
-	avatar.pressed.connect(toggle_history)
-	add_child(avatar)
+	speakers[IRIS] = {"name": "IRIS", "head": tr("UI_THOUGHT_HEAD"), "color": MOODS.calm, "shape": "iris", "sound": "think"}
+	portrait = IrisPortrait.new()
+	portrait.name = "Portrait"
+	portrait.tooltip_text = tr("UI_THOUGHTS_TIP")
+	portrait.pressed.connect(toggle_history)
+	add_child(portrait)
 
-	_caption = Label.new()
-	_caption.theme_type_variation = UITheme.V_MONO_DIM
-	_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	add_child(_caption)
-
-	bubble = PanelContainer.new()
-	bubble.visible = false
-	bubble.mouse_filter = Control.MOUSE_FILTER_PASS
-	bubble.mouse_entered.connect(func(): _hovering = true; _update_dim())
-	bubble.mouse_exited.connect(func(): _hovering = false; _update_dim())
-	bubble.minimum_size_changed.connect(_place_bubble)
-	add_child(bubble)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 4)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bubble.add_child(v)
-	var head := HBoxContainer.new()
-	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_head = HBoxContainer.new()
+	_head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_head.add_theme_constant_override("separation", 10)
+	add_child(_head)
+	_plate = PanelContainer.new()
+	_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bubble_head = Label.new()
-	_bubble_head.theme_type_variation = UITheme.V_MONO_DIM
+	_bubble_head.theme_type_variation = UITheme.V_MONO
 	_bubble_head.text = tr("UI_THOUGHT_HEAD")
-	_bubble_head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bubble_head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_plate.add_child(_bubble_head)
+	_head.add_child(_plate)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_head.add_child(sp)
 	_history_btn = Button.new()
 	_history_btn.flat = true
 	_history_btn.theme_type_variation = UITheme.V_LINK
-	_history_btn.text = tr("UI_THOUGHT_HISTORY_BTN")
 	_history_btn.focus_mode = Control.FOCUS_NONE
 	_history_btn.pressed.connect(toggle_history)
-	head.add_child(_bubble_head)
-	head.add_child(_history_btn)
-	v.add_child(head)
+	_head.add_child(_history_btn)
+
+	bubble = ScrollContainer.new()
+	bubble.name = "Lines"
+	bubble.visible = false
+	bubble.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	bubble.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	bubble.mouse_filter = Control.MOUSE_FILTER_PASS
+	bubble.gui_input.connect(_on_text_input)
+	add_child(bubble)
 	_bubble_list = VBoxContainer.new()
+	_bubble_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bubble_list.add_theme_constant_override("separation", 6)
-	v.add_child(_bubble_list)
+	bubble.add_child(_bubble_list)
+
+	_idle_label = Label.new()
+	_idle_label.name = "Idle"
+	_idle_label.theme_type_variation = UITheme.V_IDLE
+	_idle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_idle_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_idle_label.clip_text = true
+	add_child(_idle_label)
 
 	# history: a transparent click-catcher (click outside closes) + the panel
 	_catcher = Control.new()
@@ -182,6 +272,15 @@ func _build() -> void:
 	_history_list.minimum_size_changed.connect(func(): if history.visible: _place_history())
 	sc.add_child(_history_list)
 	hv.add_child(sc)
+	_refresh_count()
+
+
+func _load_idle() -> void:
+	var gs := get_node_or_null("/root/GameState")   # autoload looked up at runtime (tests compile with -s)
+	var path: String = gs.story_path(IDLE_FILE) if gs != null else "res://story/zh_TW/%s" % IDLE_FILE
+	idle = IrisIdle.load_file(path)
+	for e in idle.errors:
+		push_warning("%s：%s" % [IDLE_FILE, e])
 
 
 ## Chamfered (corner_detail 1 = straight bevels), thin border in the mood colour.
@@ -199,13 +298,13 @@ func _box(bg: Color, border: Color, pad: float) -> StyleBoxFlat:
 	return s
 
 
-## Registers another AI that can take over the box. def keys (all optional):
-##   name  — tag before its lines in the history, avatar tooltip (default: id)
-##   head  — bubble header (default: name)
-##   color — avatar outline + bubble border colour (default UITheme.PERM)
-##   shape — AiAvatar shape: "hex" | "diamond" (default "diamond")
-##   image — Texture2D / res:// path drawn inside the avatar shape (optional)
-##   sound — Sfx sound name played when its bubble appears (default "think")
+## Registers another AI that can take over the zone. def keys (all optional):
+##   name  — tag before its lines in the history, portrait tooltip (default: id)
+##   head  — name plate text (default: name)
+##   color — frame / border / plate colour (default UITheme.PERM)
+##   shape — IrisPortrait glyph: "hex" | "diamond" (default "diamond")
+##   image — Texture2D / res:// path drawn inside the hexagon (optional)
+##   sound — Sfx sound name played when its thought appears (default "think")
 func add_speaker(id: String, def: Dictionary) -> void:
 	if id == IRIS:
 		push_warning("ThoughtBox: 'iris' is built in")
@@ -226,7 +325,7 @@ func add_speaker(id: String, def: Dictionary) -> void:
 		_apply_speaker()
 
 
-## Swaps the avatar look and the bubble's border colour + header to `id`
+## Swaps the portrait look, the border colour and the name plate to `id`
 ## (registered with add_speaker), in the same slot. "iris" reverts.
 func set_speaker(id: String) -> void:
 	if not speakers.has(id):
@@ -254,69 +353,135 @@ func _apply_mood() -> void:
 	history.add_theme_stylebox_override("panel", _box(Color("0d1215"), Color(color(IRIS), 0.5), 14))
 	_history_title.add_theme_color_override("font_color", color(IRIS))
 	_apply_speaker()
+	if not _current:
+		_show_idle(false)
 
 
-## Avatar look, caption and bubble border + header follow the current speaker.
+## Portrait look, border, name plate and line prefixes follow the speaker.
 func _apply_speaker() -> void:
 	if bubble == null:
 		return
 	var sp: Dictionary = speakers.get(speaker, speakers[IRIS])
 	var c := color()
-	avatar.shape = String(sp.shape)
-	avatar.image = sp.get("image", null)
-	avatar.color = c
-	avatar.tooltip_text = tr("UI_THOUGHTS_TIP") if speaker == IRIS else String(sp.name)
-	bubble.add_theme_stylebox_override("panel", _box(Color("0d1518", 0.97), Color(c, 0.45), 10))
+	portrait.shape = String(sp.shape)
+	portrait.image = sp.get("image", null)
+	portrait.color = c
+	portrait.tooltip_text = tr("UI_THOUGHTS_TIP") if speaker == IRIS else String(sp.name)
+	var ps := StyleBoxFlat.new()
+	ps.bg_color = Color(c, 0.1)
+	ps.border_color = c
+	ps.border_width_left = 3
+	ps.content_margin_left = 10
+	ps.content_margin_right = 10
+	ps.content_margin_top = 2
+	ps.content_margin_bottom = 2
+	_plate.add_theme_stylebox_override("panel", ps)
 	_bubble_head.text = String(sp.head)
-	_bubble_head.add_theme_color_override("font_color", Color(c, 0.7))
-	_caption.add_theme_color_override("font_color", Color(c, 0.6))
+	_bubble_head.add_theme_color_override("font_color", c)
 	for l in _bubble_lines:
 		var pre: Label = l.row.get_child(0)
 		pre.add_theme_color_override("font_color", c)
+	_update_face()
 	queue_redraw()
+
+
+## The name plate's style (tests / main).
+func plate_style() -> StyleBoxFlat:
+	return _plate.get_theme_stylebox("panel") as StyleBoxFlat
+
+
+func _update_face() -> void:
+	if portrait == null:
+		return
+	var st: String = MOOD_FACE.get(mood, "neutral")
+	if speaker == IRIS:
+		if _revealing and st == "neutral":
+			st = "thinking"
+		elif not _current and not quiet and st == "neutral" and String(_idle_line.get("face", "")) != "":
+			st = String(_idle_line.face)
+	if face_override != "":
+		st = face_override
+	portrait.state = st
 
 
 # ---------------------------------------------------------------- layout
 
-## avatar_rect: where the avatar sits (its size = diameter); bubble_area: the
-## rect the bubble may use — it is as wide as the area and grows UPWARD from the
-## area's bottom (never taller than the area). narrow: hide-after rule.
-func place(avatar_rect: Rect2, bubble_area: Rect2, narrow: bool, caption_w := 0.0) -> void:
-	var was_narrow := _narrow
+## g: geometry(size, narrow). Positions the portrait, the text area and the
+## history panel, and rebuilds the zone outline.
+func place(g: Dictionary, narrow: bool) -> void:
+	_geo = g
 	_narrow = narrow
-	_avatar_rect = avatar_rect
-	_bubble_area = bubble_area
-	avatar.diameter = avatar_rect.size.x
-	avatar.position = avatar_rect.position
-	_caption.visible = not narrow and caption_w > 40.0
-	_caption.text = tr("UI_THOUGHTS_CAPTION") % entries.size()
-	_caption.position = Vector2(avatar_rect.end.x + 10.0, avatar_rect.get_center().y - 9.0)
-	_caption.size = Vector2(maxf(caption_w, 0.0), 18.0)
-	if narrow != was_narrow:
-		_update_dim()
-	_place_bubble()
+	var pr: Rect2 = g.portrait
+	portrait.position = pr.position
+	portrait.size = pr.size
+	var tr_: Rect2 = g.text
+	_head.position = tr_.position
+	_head.size = Vector2(tr_.size.x, 0)
+	var hh := _head.get_combined_minimum_size().y
+	_head.size = Vector2(tr_.size.x, hh)
+	var gap := 6.0 if narrow else 10.0
+	var body := Rect2(tr_.position + Vector2(0, hh + gap), Vector2(tr_.size.x, maxf(tr_.size.y - hh - gap, 20.0)))
+	bubble.position = body.position
+	bubble.size = body.size
+	_idle_label.position = body.position
+	_idle_label.size = body.size
+	_build_outline()
 	_place_history()
-
-
-func _place_bubble() -> void:
-	if bubble == null or _bubble_area.size.x <= 0.0:
-		return
-	var w := _bubble_area.size.x
-	bubble.size = Vector2(w, 0)
-	var h := minf(bubble.get_combined_minimum_size().y, _bubble_area.size.y)
-	bubble.size = Vector2(w, h)
-	bubble.position = Vector2(_bubble_area.position.x, _bubble_area.end.y - h).round()
+	_fit_lines.call_deferred()
 	queue_redraw()
 
 
+func _build_outline() -> void:
+	var w := size.x
+	var h := size.y
+	var zt: float = _geo.zone_top
+	var rect := PackedVector2Array([Vector2(0, zt), Vector2(w - CHAMFER, zt), Vector2(w, zt + CHAMFER), Vector2(w, h), Vector2(0, h)])
+	var merged := Geometry2D.merge_polygons(rect, _geo.frame)
+	_zone_poly = rect
+	for p in merged:
+		if not Geometry2D.is_polygon_clockwise(p) or merged.size() == 1:
+			_zone_poly = p
+			break
+	# border = the outline minus the parts lying on the window's left/right/bottom edges
+	_border_runs = []
+	var n := _zone_poly.size()
+	var on_edge := func(a: Vector2, b: Vector2) -> bool:
+		return (a.x <= 0.5 and b.x <= 0.5) or (a.x >= w - 0.5 and b.x >= w - 0.5) or (a.y >= h - 0.5 and b.y >= h - 0.5)
+	var start := -1
+	for i in n:
+		if on_edge.call(_zone_poly[i], _zone_poly[(i + 1) % n]):
+			start = i
+			break
+	if start < 0:
+		var closed := _zone_poly.duplicate()
+		closed.append(_zone_poly[0])
+		_border_runs.append(closed)
+		return
+	var run := PackedVector2Array()
+	for k in n:
+		var i := (start + 1 + k) % n
+		var a := _zone_poly[i]
+		var b := _zone_poly[(i + 1) % n]
+		if on_edge.call(a, b):
+			if run.size() >= 2:
+				_border_runs.append(run)
+			run = PackedVector2Array()
+			continue
+		if run.is_empty():
+			run.append(a)
+		run.append(b)
+	if run.size() >= 2:
+		_border_runs.append(run)
+
+
 func _place_history() -> void:
-	var vp := size
-	var x := _avatar_rect.position.x
-	var w := minf(HISTORY_MAX_W, vp.x - x - 12.0)
-	var bottom := _avatar_rect.position.y - 10.0
+	if _geo.is_empty():
+		return
+	var x := 12.0
+	var w := minf(HISTORY_MAX_W, size.x - 24.0)
+	var bottom: float = _geo.frame_top - 10.0
 	var top := 12.0
 	var max_h := maxf(bottom - top, 160.0)
-	# as tall as the list needs (bottom-anchored above the avatar), up to max_h
 	history.size = Vector2(maxf(w, 200.0), 0)
 	var need := _history_list.get_combined_minimum_size().y + 84.0
 	var h := clampf(need, minf(220.0, max_h), max_h)
@@ -324,73 +489,82 @@ func _place_history() -> void:
 	history.position = Vector2(x, bottom - h).round()
 
 
-## Tail from the bubble towards the avatar (drawn under the bubble).
+## The zone: fill, the border along its top (wrapping the portrait frame) with
+## a soft glow, a hairline under the straight part, and a few ticks.
 func _draw() -> void:
-	if bubble == null or not bubble.visible or bubble.modulate.a <= 0.01:
+	if _geo.is_empty() or _zone_poly.size() < 3:
 		return
-	var a := bubble.modulate.a
-	var br := Rect2(bubble.position, bubble.size)
-	var ac := _avatar_rect.get_center()
-	var base_a: Vector2
-	var base_b: Vector2
-	var tip: Vector2
-	if ac.y > br.end.y and ac.x < br.end.x and ac.x > br.position.x - 4.0:
-		# avatar below the bubble: tail on the bottom edge
-		var x := clampf(ac.x, br.position.x + 14.0, br.end.x - 14.0)
-		base_a = Vector2(x - 7.0, br.end.y - 1.0)
-		base_b = Vector2(x + 7.0, br.end.y - 1.0)
-		tip = Vector2(x, br.end.y + 8.0)
-	else:
-		# avatar to the left: tail on the left edge, as low as possible
-		var y := clampf(ac.y, br.position.y + 14.0, br.end.y - 14.0)
-		base_a = Vector2(br.position.x + 1.0, y - 7.0)
-		base_b = Vector2(br.position.x + 1.0, y + 7.0)
-		var root := Vector2(br.position.x, y)
-		tip = root + (ac - root).normalized() * 9.0 if ac.x < root.x else Vector2(br.position.x - 8.0, y)
 	var c := color()
-	draw_colored_polygon(PackedVector2Array([base_a, tip, base_b]), Color(Color("0d1518"), 0.97 * a))
-	draw_polyline(PackedVector2Array([base_a, tip, base_b]), Color(c, 0.45 * a), 1.0, true)
+	draw_colored_polygon(_zone_poly, ZONE_BG)
+	var zt: float = _geo.zone_top
+	var fr: float = _geo.frame_right
+	# faint band under the top edge (inner glow)
+	draw_rect(Rect2(fr, zt, size.x - fr - CHAMFER, 10.0), Color(c, 0.035))
+	for run in _border_runs:
+		draw_polyline(run, Color(c, 0.06), 7.0, true)
+		draw_polyline(run, Color(c, 0.55), 1.5, true)
+	# hairline + ticks
+	draw_line(Vector2(fr + 14.0, zt + 5.0), Vector2(size.x - CHAMFER - 8.0, zt + 5.0), Color(c, 0.12), 1.0)
+	var tx := size.x - CHAMFER - 14.0
+	for i in 4:
+		draw_line(Vector2(tx - i * 7.0, zt - 3.0), Vector2(tx - i * 7.0, zt + 3.0), Color(c, 0.5 - i * 0.1), 1.0)
+	draw_rect(Rect2(fr + 2.0, zt - 2.0, 26.0, 4.0), Color(c, 0.8))
 
 
 # ---------------------------------------------------------------- thoughts
 
 ## Adds a thought. new_burst = the previous message was not a thought (the
-## bubble is cleared first; a different speaker always starts a new bubble).
-## source: clue-marking source for the label. speaker: "iris" or an id given
-## to add_speaker().
+## lines are cleared first; a different speaker always starts a new burst).
+## source: clue-marking source for the label. by: "iris" or an add_speaker() id.
+## The line reveals over time: await reveal_done while is_revealing().
 func add_thought(text: String, spans: Array, new_burst: bool, source: Dictionary, session := "", stamp := "", by := IRIS) -> void:
 	if not speakers.has(by):
 		push_warning("ThoughtBox: unknown speaker '%s', using iris" % by)
 		by = IRIS
 	entries.append({"text": text, "spans": spans, "who": source.get("who", ""), "when": source.get("when", ""), "session": session, "stamp": stamp, "speaker": by})
-	if new_burst or by != _lines_by:
+	skip_reveal()
+	var burst := new_burst or by != _lines_by or not _current
+	if burst:
 		_clear_lines()
 	_lines_by = by
 	set_speaker(by)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
+	row.add_theme_constant_override("separation", 8)
 	var pre := Label.new()
-	pre.theme_type_variation = UITheme.V_THINK
+	pre.theme_type_variation = UITheme.V_THOUGHT_PREFIX
 	pre.text = "›"
 	pre.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	pre.add_theme_color_override("font_color", color())
 	row.add_child(pre)
 	var lbl: RichTextLabel = make_label.call({"text": text, "spans": spans}, source)
+	lbl.theme_type_variation = UITheme.V_THOUGHT
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
+	lbl.gui_input.connect(_on_text_input)
 	row.add_child(lbl)
 	_bubble_list.add_child(row)
 	_bubble_lines.append({"row": row, "label": lbl})
 	while _bubble_lines.size() > MAX_LINES:
 		_drop_line(_bubble_lines.pop_front())
 	for i in _bubble_lines.size():
-		_bubble_lines[i].row.modulate.a = 1.0 if i == _bubble_lines.size() - 1 else 0.62
-	_caption.text = tr("UI_THOUGHTS_CAPTION") % entries.size()
+		_bubble_lines[i].row.modulate.a = 1.0 if i == _bubble_lines.size() - 1 else 0.5
+	_refresh_count()
 	if history.visible:
 		_rebuild_history()
-	_show_bubble()
+	_current = true
+	_moved = false
+	_held = 0.0
+	_show_bubble(burst)
+	_reveal(lbl)
 
 
-## The latest line in the bubble (tests / main), or null.
+## The conversation moved on (any non-thought message): the current thought
+## may now give way to idle quips after THOUGHT_HOLD seconds.
+func note_message() -> void:
+	_moved = true
+
+
+## The latest line (tests / main), or null.
 func last_label() -> RichTextLabel:
 	return _bubble_lines.back().label if _bubble_lines.size() > 0 else null
 
@@ -399,11 +573,28 @@ func bubble_texts() -> Array:
 	return _bubble_lines.map(func(l): return String(l.label.get_meta("plain", "")))
 
 
+func is_bubble_shown() -> bool:
+	return _current and bubble.visible and bubble.modulate.a > 0.0
+
+
+func is_idle() -> bool:
+	return not _current
+
+
+## Text shown while idle (a quip, QUIET_TEXT, or "").
+func idle_text() -> String:
+	return _idle_label.text if _idle_label.visible else ""
+
+
+## New session: clears the thought, reverts to IRIS, back to idle.
 func clear_bubble() -> void:
 	_token += 1
+	skip_reveal()
 	_clear_lines()
+	_current = false
 	bubble.visible = false
 	set_speaker(IRIS)
+	_next_idle()
 	queue_redraw()
 
 
@@ -414,6 +605,8 @@ func _clear_lines() -> void:
 
 
 func _drop_line(l: Dictionary) -> void:
+	if l.label == _reveal_label:
+		skip_reveal()
 	if drop_label.is_valid():
 		drop_label.call(l.label)
 	if is_instance_valid(l.row):
@@ -421,75 +614,176 @@ func _drop_line(l: Dictionary) -> void:
 		l.row.queue_free()
 
 
-func _show_bubble() -> void:
+func _show_bubble(burst: bool) -> void:
 	_token += 1
-	var tok := _token
-	_dimmed = false
+	if _idle_tween:
+		_idle_tween.kill()
+	_idle_label.visible = false
 	bubble.visible = true
-	var av := avatar
 	if _tween:
 		_tween.kill()
-	_place_bubble.call_deferred()
-	var d := Motion.t(0.28)
-	if d > 0.0:
+	var d := Motion.t(0.22)
+	if burst and d > 0.0:
 		bubble.modulate.a = 0.0
-		_tween = create_tween().set_parallel().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		_tween = create_tween().set_parallel()
 		_tween.tween_property(bubble, "modulate:a", 1.0, d)
-		_tween.tween_method(func(v: float): av.pulse = v, 0.0, 1.0, d * 2.0)
-		_tween.tween_method(_rise, 6.0, 0.0, d)
-		_tween.tween_callback(func(): av.pulse = 0.0).set_delay(d * 2.0)
-		_tween.tween_method(func(_v): queue_redraw(), 0.0, 1.0, d)
+		var pt := portrait
+		_tween.tween_method(func(v: float): pt.pulse = v, 0.0, 1.0, d * 2.5)
+		_tween.tween_callback(func(): pt.pulse = 0.0).set_delay(d * 2.5)
 	else:
 		bubble.modulate.a = 1.0
-		av.pulse = 0.0
-	if not Motion.fast:
-		var sfx := get_node_or_null("/root/Sfx")   # autoload looked up at runtime (tests compile this class with -s)
+		portrait.pulse = 0.0
+	if burst and not Motion.fast:
+		var sfx := get_node_or_null("/root/Sfx")   # autoload looked up at runtime
 		if sfx != null:
 			sfx._play(String(speakers[speaker].get("sound", "think")))
-	queue_redraw()
-	var wait := HIDE_AFTER_NARROW if _narrow else DIM_AFTER
-	if Motion.fast:
-		wait *= 0.5
-	await get_tree().create_timer(wait).timeout
-	if tok != _token or not is_instance_valid(bubble):
+	_update_face()
+	_fit_lines.call_deferred()
+
+
+## Shows only the newest lines that fit the text area completely (older ones
+## of the burst are hidden — they are in the history); never a cut-off line.
+func _fit_lines() -> void:
+	if not is_inside_tree():
 		return
-	_dimmed = true
-	_update_dim()
-
-
-func _rise(off: float) -> void:
-	_place_bubble()
-	bubble.position.y += off
-
-
-## Dimmed (wide) / hidden (narrow) once the thought has lingered; hover restores.
-func _update_dim() -> void:
-	if bubble == null or _bubble_lines.is_empty():
+	await get_tree().process_frame
+	if not is_instance_valid(bubble):
 		return
-	var target := 1.0
-	if _dimmed and not _hovering:
-		target = 0.0 if _narrow else DIM_ALPHA
+	var avail := bubble.size.y
+	var used := 0.0
+	var sep := float(_bubble_list.get_theme_constant("separation"))
+	var full := false
+	for i in range(_bubble_lines.size() - 1, -1, -1):
+		var row: Control = _bubble_lines[i].row
+		if not is_instance_valid(row):
+			continue
+		var h := row.get_combined_minimum_size().y
+		var fits := not full and (used == 0.0 or used + sep + h <= avail)
+		row.visible = fits
+		if fits:
+			used += h + (sep if used > 0.0 else 0.0)
+		else:
+			full = true
+	bubble.scroll_vertical = 0
+
+
+## Game-dialogue reveal of a line; instant in fast mode / reduce motion.
+func _reveal(lbl: RichTextLabel) -> void:
+	var n := String(lbl.get_meta("plain", "")).length()
+	var d := 0.0 if Motion.instant() else n / THOUGHT_CPS
+	if d <= 0.0 or n == 0:
+		lbl.visible_ratio = 1.0
+		_update_face()
+		return
+	_revealing = true
+	_reveal_label = lbl
+	lbl.visible_ratio = 0.0
+	_reveal_tween = create_tween()
+	_reveal_tween.tween_property(lbl, "visible_ratio", 1.0, d)
+	_reveal_tween.finished.connect(_end_reveal)
+	_update_face()
+
+
+func is_revealing() -> bool:
+	return _revealing
+
+
+## Shows the line being revealed at once.
+func skip_reveal() -> void:
+	if not _revealing:
+		return
+	if _reveal_tween:
+		_reveal_tween.kill()
+	if is_instance_valid(_reveal_label):
+		_reveal_label.visible_ratio = 1.0
+	_end_reveal()
+
+
+func _end_reveal() -> void:
+	if not _revealing:
+		return
+	_revealing = false
+	_reveal_label = null
+	_update_face()
+	reveal_done.emit()
+
+
+## A click on the text while it reveals finishes it.
+func _on_text_input(ev: InputEvent) -> void:
+	if _revealing and ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		skip_reveal()
+
+
+func _process(delta: float) -> void:
+	if bubble == null or _geo.is_empty():
+		return
+	var tr_: Rect2 = _geo.text
+	_hovering = _current and tr_.grow(6.0).has_point(get_local_mouse_position())
+	if _current:
+		if not _hovering and not _revealing and not history.visible:
+			_held += delta
+			var hold := THOUGHT_HOLD * (0.5 if Motion.fast else 1.0)
+			if _moved and _held >= hold:
+				release()
+	else:
+		_idle_left -= delta
+		if _idle_left <= 0.0:
+			_next_idle()
+
+
+## The current thought gives way to the idle line (it stays in the history).
+func release() -> void:
+	if not _current:
+		return
+	skip_reveal()
+	_current = false
+	_token += 1
+	var tok := _token
 	if _tween:
 		_tween.kill()
-	if target > 0.0 and not bubble.visible:
-		bubble.visible = true
-		bubble.modulate.a = 0.0
-		_place_bubble.call_deferred()
-	var d := Motion.t(0.4)
-	if d > 0.0 and bubble.visible:
+	var d := Motion.t(0.35)
+	if d > 0.0:
 		_tween = create_tween()
-		_tween.tween_property(bubble, "modulate:a", target, d)
-		_tween.parallel().tween_method(func(_v): queue_redraw(), 0.0, 1.0, d)
-		if target == 0.0:
-			_tween.tween_callback(func(): bubble.visible = false; queue_redraw())
+		_tween.tween_property(bubble, "modulate:a", 0.0, d)
+		await _tween.finished
+		if tok != _token:
+			return
+	_clear_lines()
+	bubble.visible = false
+	_show_idle(false)
+
+
+func _next_idle() -> void:
+	_idle_line = idle.pick(chapter, mood) if idle != null else {}
+	_show_idle(true)
+
+
+## Idle display: the current quip (or QUIET_TEXT when quiet), dim.
+func _show_idle(fade: bool) -> void:
+	if _idle_label == null:
+		return
+	_idle_left = randf_range(IDLE_MIN, IDLE_MAX)
+	if idle != null and not _idle_line.is_empty() and not idle.matches(_idle_line, chapter, mood):
+		_idle_line = idle.pick(chapter, mood)
+	_idle_label.text = QUIET_TEXT if quiet else String(_idle_line.get("text", ""))
+	_update_face()
+	if _current:
+		_idle_label.visible = false
+		return
+	_idle_label.visible = true
+	if _idle_tween:
+		_idle_tween.kill()
+	var d := Motion.t(0.6)
+	if fade and d > 0.0:
+		_idle_label.modulate.a = 0.0
+		_idle_tween = create_tween()
+		_idle_tween.tween_property(_idle_label, "modulate:a", 1.0, d)
 	else:
-		bubble.modulate.a = target
-		bubble.visible = target > 0.0
-		queue_redraw()
+		_idle_label.modulate.a = 1.0
 
 
-func is_bubble_shown() -> bool:
-	return bubble.visible and bubble.modulate.a > 0.0
+func _refresh_count() -> void:
+	_history_btn.text = "%s · %d" % [tr("UI_THOUGHT_HISTORY_BTN"), entries.size()]
 
 
 # ---------------------------------------------------------------- history

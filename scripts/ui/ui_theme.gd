@@ -119,6 +119,8 @@ const FS_S := 13    # secondary text, chips, thinking lines
 const FS_M := 15    # body (default)
 const FS_L := 20    # card titles, brand
 const FS_XL := 28   # screen titles, overlays
+## Thought text in the IRIS zone, per Layout (WIDE, MEDIUM, NARROW); idle quips are 3 smaller.
+const THOUGHT_FS := [21, 19, 15]
 
 # ---------------------------------------------------------------- responsive layout
 # Breakpoints are in LOGICAL pixels (window width / UI scale).
@@ -212,8 +214,11 @@ const V_BLOCK_AI := &"BlockAI"         # PanelContainer: flat console block, cya
 const V_BLOCK_THINK := &"BlockThink"   # PanelContainer: dim, dashed-look left rule (internal monologue)
 const V_ROW_THINK := &"RowThink"       # MarginContainer: indented thinking row
 const V_IRIS_PREFIX := &"IrisPrefix"   # Label: ">" prompt, mono accent bold
-const V_TEXT_THINK := &"TextThink"     # RichTextLabel: IRIS thought (mono S, cyan) in the thought box
-const V_LINK := &"TextLink"          # Button: small flat mono text link (thought box 「紀錄」)
+const V_TEXT_THINK := &"TextThink"     # RichTextLabel: IRIS thought (mono S, cyan) in the thought history
+const V_THOUGHT := &"TextThought"     # RichTextLabel: a thought in the IRIS zone (big, sans; size per layout)
+const V_THOUGHT_PREFIX := &"ThoughtPrefix"  # Label: the "›" before a thought in the IRIS zone
+const V_IDLE := &"IrisIdle"            # Label: IRIS zone idle quip (dim; size per layout)
+const V_LINK := &"TextLink"          # Button: small flat mono text link (IRIS zone 「紀錄」)
 const V_CANDIDATE := &"Candidate"      # Button: an IRIS candidate output (choice)
 const V_BCARD := &"BoardCard"          # PanelContainer: evidence card
 const V_BCARD_SEL := &"BoardCardSel"   # selected / in the draft
@@ -323,13 +328,20 @@ static func build() -> Theme:
 	t.set_font_size("bold_font_size", V_TEXT_IRIS, FS_M)
 	t.set_color("default_color", V_TEXT_IRIS, TEXT)
 
-	# ---- IRIS thought box (scripts/ui/thought_box.gd)
+	# ---- IRIS zone (scripts/ui/thought_box.gd)
 	t.set_type_variation(V_TEXT_THINK, "RichTextLabel")
 	t.set_font("normal_font", V_TEXT_THINK, mono())
 	t.set_font_size("normal_font_size", V_TEXT_THINK, FS_S)
 	t.set_font("bold_font", V_TEXT_THINK, mono(WEIGHT_BOLD))
 	t.set_font_size("bold_font_size", V_TEXT_THINK, FS_S)
 	t.set_color("default_color", V_TEXT_THINK, Color(ACCENT, 0.88).lerp(TEXT, 0.25))
+	t.set_type_variation(V_THOUGHT, "RichTextLabel")
+	t.set_font("normal_font", V_THOUGHT, sans())
+	t.set_font("bold_font", V_THOUGHT, sans(WEIGHT_BOLD))
+	t.set_color("default_color", V_THOUGHT, TEXT.lerp(ACCENT, 0.22))
+	t.set_constant("line_separation", V_THOUGHT, 4)
+	_label_var(t, V_THOUGHT_PREFIX, FS_M, ACCENT, true, WEIGHT_BOLD)
+	_label_var(t, V_IDLE, FS_M, Color(TEXT_DIM, 0.85))
 	t.set_type_variation(V_LINK, "Button")
 	t.set_font("font", V_LINK, mono())
 	t.set_font_size("font_size", V_LINK, FS_XS)
@@ -388,6 +400,12 @@ static func apply_layout(t: Theme, mode: int) -> void:
 	t.set_constant("margin_right", V_ROW_AI, g / 3)
 	t.set_constant("margin_left", V_ROW_HUMAN, 0)
 	t.set_constant("margin_right", V_ROW_HUMAN, g)
+	# IRIS zone: game-dialogue sized thoughts
+	var fs: int = THOUGHT_FS[mode]
+	t.set_font_size("normal_font_size", V_THOUGHT, fs)
+	t.set_font_size("bold_font_size", V_THOUGHT, fs)
+	t.set_font_size("font_size", V_THOUGHT_PREFIX, fs)
+	t.set_font_size("font_size", V_IDLE, fs - 3)
 
 
 ## Flat block with a coloured rule on the left edge only (console look).

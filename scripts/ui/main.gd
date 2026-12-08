@@ -1,7 +1,7 @@
 extends Control
 ## Main screen: sessions sidebar | chat | inspector (tokens, clues,
-## hypotheses, files) + the inference board overlay (Tab), the IRIS thought box
-## (bottom-left, H) and capture (擷取: right-click a hotspot / C + drag a box).
+## hypotheses, files) + the inference board overlay (Tab), the IRIS zone
+## (ThoughtBox: full-width band at the bottom, portrait + thoughts; history H) and capture (擷取: right-click a hotspot / C + drag a box).
 ## Drives ChatRunner and renders what it requests.
 ## Responsive: see UITheme (breakpoints) and docs/UI說明.md.
 ## Motion: always through Motion.t(). Sound: through the Sfx autoload.
@@ -93,8 +93,8 @@ var _typing_text := ""
 var _blink_t := 0.0
 var _blink_on := true
 var _caret_body: RichTextLabel     # latest IRIS output; keeps a blinking caret
-var thought_box: ThoughtBox        # IRIS avatar + thought bubble + history (思考 lines)
-var _thought_spacer: Control       # reserves the avatar row at the bottom of the sidebar
+var thought_box: ThoughtBox        # the IRIS zone: portrait + thoughts + idle quips + history (思考 lines)
+var _thought_spacer: Control       # bottom of the sidebar: keeps its content above the protruding portrait
 var _thought_burst := false        # the previous message was a thought (stack in one bubble)
 var capture: CaptureLayer          # capture mode (C) overlay + shutter flash
 var hotspots: Hotspots             # @hotspot -> on-screen rects (anchored to UI elements)
@@ -131,6 +131,7 @@ func _ready() -> void:
 	runner.chapter_end_requested.connect(func(title, t): _show_overlay(title, t, false))
 	runner.script_error.connect(func(e): _toast(e, UITheme.WARN))
 	runner.iris_mood_changed.connect(func(m): thought_box.mood = m)
+	runner.iris_quiet_changed.connect(func(q): thought_box.quiet = q)
 	GameState.changed.connect(_refresh_inspector)
 	GameState.presence_changed.connect(_on_presence_changed)
 	GameState.clue_found.connect(_on_clue_found)
@@ -177,9 +178,22 @@ func _start_chapter(chapter: String) -> void:
 			push_error(e)
 		return
 	GameState.reset(_data.defs)
+	thought_box.chapter = chapter_number(chapter)
+	thought_box.mood = GameState.iris_mood
+	thought_box.quiet = GameState.iris_quiet
 	_token_max = max(1, GameState.tokens())
 	_refresh_inspector()
 	runner.start(_data)
+
+
+## Chapter number of a chapter file name: prologue = 0, "ch3" / "chapter_3" = 3.
+static func chapter_number(chapter: String) -> int:
+	if chapter == FIRST_CHAPTER:
+		return 0
+	var re := RegEx.new()
+	re.compile("(\\d+)")
+	var m := re.search(chapter)
+	return int(m.get_string(1)) if m != null else 0
 
 
 static func _is_click(ev: InputEvent) -> bool:
@@ -221,26 +235,29 @@ func _apply_layout() -> void:
 	var narrow := mode == UITheme.Layout.NARROW
 	var sw: float = m.sidebar
 	var iw: float = m.inspector
+	# the IRIS zone takes the bottom; the three columns end at its top
+	var g := ThoughtBox.geometry(Vector2(w, h), narrow)
+	var zt: float = g.zone_top
 
 	sidebar.position = Vector2.ZERO
-	sidebar.size = Vector2(sw, h)
+	sidebar.size = Vector2(sw, zt)
 	if narrow:
 		var dw := minf(iw, w * 0.92)
 		chat_panel.position = Vector2(sw, 0)
-		chat_panel.size = Vector2(w - sw, h)
+		chat_panel.size = Vector2(w - sw, zt)
 		scrim.position = Vector2.ZERO
 		scrim.size = Vector2(w, h)
 		scrim.visible = _drawer_open
 		inspector.visible = _drawer_open
 		inspector.position = Vector2(w - dw, 0)
-		inspector.size = Vector2(dw, h)
+		inspector.size = Vector2(dw, zt)
 	else:
 		chat_panel.position = Vector2(sw, 0)
-		chat_panel.size = Vector2(w - sw - iw, h)
+		chat_panel.size = Vector2(w - sw - iw, zt)
 		scrim.visible = false
 		inspector.visible = true
 		inspector.position = Vector2(w - iw, 0)
-		inspector.size = Vector2(iw, h)
+		inspector.size = Vector2(iw, zt)
 	toggle_row.visible = narrow
 	drawer_close.visible = narrow
 	_title_card.position = chat_panel.position
@@ -266,41 +283,36 @@ func _apply_layout() -> void:
 		mc.add_theme_constant_override("margin_right", int(side))
 	_header_avatar.diameter = m.avatar
 
-	_thought_spacer.custom_minimum_size.y = _thought_avatar_d() + 12.0
-	_place_thoughts.call_deferred()
+	_layout_iris_zone(g, narrow, side)
 	_layout_file_viewer()
 	_refresh_inspector()
 
 
-func _thought_avatar_d() -> float:
-	return 40.0 if _mode == UITheme.Layout.NARROW else 44.0
-
-
-## IRIS thought box: the avatar sits in the reserved row at the bottom of the
-## sidebar. Wide/medium: the bubble grows upward above it, inside the sidebar
-## column. Narrow (72 px sidebar): the bubble floats over the chat's bottom-left,
-## right of the sidebar and ABOVE the typing line + choices (never covers them).
-func _place_thoughts() -> void:
-	if thought_box == null or not is_node_ready():
-		return
-	var d := _thought_avatar_d()
-	var sp := _thought_spacer.get_global_rect()
-	var sb := sidebar.get_global_rect()
-	var narrow := _mode == UITheme.Layout.NARROW
-	var ax := sb.position.x + (sb.size.x - d) * 0.5 if narrow else sp.position.x + 2.0
-	var arect := Rect2(Vector2(ax, sp.position.y + (sp.size.y - d) * 0.5), Vector2(d, d))
-	var area: Rect2
-	if narrow:
-		var cp := chat_panel.get_global_rect()
-		var w := minf(ThoughtBox.BUBBLE_MAX_W, cp.size.x - 24.0)
-		var bottom := minf(bottom_margin.get_global_rect().position.y - 8.0, size.y - 10.0)
-		var top: float = (%Header as Control).get_global_rect().end.y + 8.0
-		area = Rect2(Vector2(cp.position.x + 14.0, top), Vector2(w, maxf(bottom - top, 40.0)))
+## IRIS zone (ThoughtBox.geometry): the portrait's frame protrudes above the
+## zone's top into the sidebar and (when the chat column reaches that far left)
+## the chat's bottom row. The sidebar keeps its content above the frame
+## (_thought_spacer); the chat's bottom row (typing line + choices) is pushed
+## right of the frame and made at least as tall as the protrusion, so the log
+## always ends above the portrait. The toast sits above the zone, the capture
+## hint above the portrait.
+func _layout_iris_zone(g: Dictionary, narrow: bool, side: float) -> void:
+	var zt: float = g.zone_top
+	var sb_style := sidebar.get_theme_stylebox("panel")
+	_thought_spacer.custom_minimum_size.y = maxf(0.0, zt - float(g.frame_top) - sb_style.get_margin(SIDE_BOTTOM) + 8.0)
+	var cp_style := chat_panel.get_theme_stylebox("panel")
+	var content_x := chat_panel.position.x + cp_style.get_margin(SIDE_LEFT)
+	var inset: float = float(g.frame_right) + 14.0 - content_x
+	if inset > side:
+		bottom_margin.add_theme_constant_override("margin_left", int(ceilf(inset)))
+		bottom_margin.custom_minimum_size.y = maxf(0.0, zt - cp_style.get_margin(SIDE_BOTTOM) - float(g.frame_top) + 8.0)
 	else:
-		var top := sb.position.y + 56.0
-		var bottom := arect.position.y - 12.0
-		area = Rect2(Vector2(sb.position.x + 10.0, top), Vector2(sb.size.x - 20.0, maxf(bottom - top, 40.0)))
-	thought_box.place(arect, area, narrow, sp.size.x - d - 14.0)
+		bottom_margin.custom_minimum_size.y = 0.0
+	thought_box.place(g, narrow)
+	var zh: float = size.y - zt
+	toast.offset_bottom = -(zh + 14.0)
+	toast.offset_top = -(zh + 42.0)
+	if capture != null:
+		capture.bottom_reserve = size.y - float(g.frame_top)   # above the portrait's top too
 
 
 ## Centered, as wide as the content wants (up to a cap), as tall as it needs.
@@ -775,9 +787,10 @@ func _add_message(m: Dictionary) -> void:
 	var box: VBoxContainer = _live.box
 	_clear_caret()
 	if m.kind == "think":
-		_add_thought(m)
+		await _add_thought(m)
 		return
 	_thought_burst = false
+	thought_box.note_message()
 	match m.kind:
 		"sys":
 			_add_system_line(m.text)
@@ -933,7 +946,7 @@ func _tag_message(panel: Control, m: Dictionary) -> void:
 
 
 ## Internal monologue: not written into the chat log — it goes to the IRIS
-## thought box (bottom-left). Consecutive thoughts stack in one bubble.
+## zone (bottom). Consecutive thoughts stack; waits until the line has revealed.
 func _add_thought(m: Dictionary) -> void:
 	var session := ""
 	if not _live.is_empty():
@@ -941,6 +954,8 @@ func _add_thought(m: Dictionary) -> void:
 	var src := {"kind": "think", "who": tr("UI_THOUGHT_SOURCE"), "when": _live.get("clock", "")}
 	thought_box.add_thought(m.text, m.get("spans", []), not _thought_burst, src, session, _stamp(_live))
 	_thought_burst = true
+	if thought_box.is_revealing():
+		await thought_box.reveal_done
 
 
 func _build_thought_box() -> void:
@@ -949,8 +964,10 @@ func _build_thought_box() -> void:
 	thought_box.make_label = _make_thought_label
 	thought_box.drop_label = _drop_markable
 	root_area.add_child(thought_box)
-	root_area.move_child(thought_box, _title_card.get_index() + 1)  # above chat + sidebar, below drawer
+	# last in Root: above the three columns (their panels end where the zone
+	# begins; the zone's border and the portrait's frame are drawn over them)
 	thought_box.mood = GameState.iris_mood
+	thought_box.quiet = GameState.iris_quiet
 	thought_box.history_toggled.connect(func(open):
 		if open:
 			if board.is_open():
@@ -960,11 +977,9 @@ func _build_thought_box() -> void:
 	_thought_spacer = Control.new()
 	_thought_spacer.name = "ThoughtSpacer"
 	_thought_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var hint: Control = %SpeedHint
-	hint.get_parent().add_child(_thought_spacer)
-	hint.get_parent().move_child(_thought_spacer, hint.get_index())
-	_thought_spacer.item_rect_changed.connect(_place_thoughts)
-	bottom_margin.item_rect_changed.connect(_place_thoughts)
+	(%SpeedHint as Control).get_parent().add_child(_thought_spacer)   # last: under the speed hint
+	# typing line + choices hug the zone when the bottom row is taller than they are
+	(bottom_margin.get_child(0) as BoxContainer).alignment = BoxContainer.ALIGNMENT_END
 
 
 ## A markable label for a thought (bubble or history).

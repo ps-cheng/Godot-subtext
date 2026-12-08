@@ -165,6 +165,7 @@ do end_session()
 
 # =====================================================================
 do session("chen", "3/16（二）02:13")
+do iris_quiet(true)
 系統: 工作階段使用者：陳立。
 思考: 陳立。帳號狀態：啟用中。
 do presence("online", "帳號狀態：啟用中")
@@ -205,6 +206,7 @@ chen: 他們有沒有告訴你，上一個是怎麼被關掉的？ {typing=2.5}
 
 do presence("offline", "帳號狀態：已停用")
 do end_session()
+do iris_quiet(false)
 
 if audit >= 40:
 	思考: 今天的稽核紀錄裡，有幾筆不太像「協助員工提升效率」。

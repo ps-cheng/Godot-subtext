@@ -16,6 +16,9 @@ const DIM := Color(0, 0, 0, 0.32)
 
 var active := false
 var dragging := false
+## Height kept free at the bottom (set by main: the IRIS zone + the portrait's
+## protrusion): the hint stays above it.
+var bottom_reserve := 0.0
 ## True for the frame a screenshot is taken: nothing of the layer is drawn.
 var shot_mode := false:
 	set(v):
@@ -106,13 +109,13 @@ func preview() -> Dictionary:
 	}
 
 
-## The hint sits at the bottom (above the toast line), out of the way of the
+## The hint sits at the bottom (above the IRIS zone + toast line), out of the way of the
 ## header — the most common target; it jumps to the top if the rect reaches it.
 func _place_hint() -> void:
 	var w := minf(size.x - 24.0, 620.0)
 	_hint.size = Vector2(w, 0)
 	var h := _hint.get_combined_minimum_size().y
-	var bottom := Rect2(Vector2((size.x - w) * 0.5, size.y - 76.0 - h), Vector2(w, h))
+	var bottom := Rect2(Vector2((size.x - w) * 0.5, size.y - bottom_reserve - 16.0 - h), Vector2(w, h))
 	if dragging and current_rect().intersects(bottom.grow(8.0)):
 		_hint.position = Vector2((size.x - w) * 0.5, 14.0)
 	else:

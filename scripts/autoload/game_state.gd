@@ -32,6 +32,8 @@ var session_perms: Array = []
 var presence := {}
 ## IRIS mood (do iris_mood): tints the IRIS avatar / thought bubble.
 var iris_mood := "calm"
+## do iris_quiet(true): the IRIS zone shows no idle quips.
+var iris_quiet := false
 
 
 func _ready() -> void:
@@ -57,6 +59,7 @@ func reset(new_defs: Dictionary) -> void:
 	session_perms = []
 	presence.clear()
 	iris_mood = "calm"
+	iris_quiet = false
 	for k in defs.get("vars", {}):
 		var e := Expression.new()
 		if e.parse(defs.vars[k]) == OK:

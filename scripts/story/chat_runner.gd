@@ -19,6 +19,7 @@ signal game_over_requested(text: String)
 signal chapter_end_requested(title: String, text: String)
 signal script_error(text: String)
 signal iris_mood_changed(mood: String)
+signal iris_quiet_changed(quiet: bool)
 signal finished
 
 ## Allowed `do iris_mood(...)` names (colours: ThoughtBox.MOODS).
@@ -349,6 +350,14 @@ func iris_mood(mood: String) -> void:
 	if "iris_mood" in gs:
 		gs.iris_mood = mood
 	iris_mood_changed.emit(mood)
+
+
+## Tense moments: no idle quips in the IRIS zone ("……" instead) until
+## do iris_quiet(false). Non-blocking. Thoughts are still shown.
+func iris_quiet(on := true) -> void:
+	if "iris_quiet" in gs:
+		gs.iris_quiet = bool(on)
+	iris_quiet_changed.emit(bool(on))
 
 
 func game_over(text := "") -> void:
