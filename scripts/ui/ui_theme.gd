@@ -163,6 +163,7 @@ const V_CAPTION := &"Caption"          # Label: XS dim
 const V_META := &"Meta"                # Label: S dim
 const V_SECTION := &"Section"          # Label: XS dim mono
 const V_TITLE := &"Title"              # Label: XL bold
+const V_TITLE_MONO := &"TitleMono"      # Label: XL bold mono accent (session date card)
 const V_BRAND_SMALL := &"BrandSmall"    # Label: S bold mono accent (collapsed sidebar)
 const V_HEADING := &"Heading"          # Label: L bold
 const V_BRAND := &"Brand"              # Label: L bold mono accent
@@ -188,6 +189,18 @@ const V_TABLE_HEAD := &"TableHead"     # PanelContainer
 const V_TABLE_CELL := &"TableCell"     # PanelContainer
 const V_TEXT_MONO := &"TextMono"       # RichTextLabel: mono S/M
 const V_TEXT_SMALL := &"TextSmall"     # RichTextLabel: S
+const V_TEXT_IRIS := &"TextIris"       # RichTextLabel: IRIS console output (mono M)
+const V_BLOCK_AI := &"BlockAI"         # PanelContainer: flat console block, cyan left rule
+const V_BLOCK_THINK := &"BlockThink"   # PanelContainer: dim, dashed-look left rule (internal monologue)
+const V_ROW_THINK := &"RowThink"       # MarginContainer: indented thinking row
+const V_IRIS_PREFIX := &"IrisPrefix"   # Label: ">" prompt, mono accent bold
+const V_CANDIDATE := &"Candidate"      # Button: an IRIS candidate output (choice)
+const V_BCARD := &"BoardCard"          # PanelContainer: evidence card
+const V_BCARD_SEL := &"BoardCardSel"   # selected / in the draft
+const V_BCARD_HYP := &"BoardCardHyp"   # hypothesis node
+const V_BCARD_HYP_SEL := &"BoardCardHypSel"
+const V_BCARD_BAD := &"BoardCardBad"   # failed inference flash
+const V_BOARD_CANVAS := &"BoardCanvas" # PanelContainer: board surface
 
 # ---------------------------------------------------------------- stylebox helper
 
@@ -252,6 +265,7 @@ static func build() -> Theme:
 	_label_var(t, V_META, FS_S, TEXT_DIM)
 	_label_var(t, V_SECTION, FS_XS, TEXT_DIM, true)
 	_label_var(t, V_TITLE, FS_XL, ACCENT, false, WEIGHT_BOLD)
+	_label_var(t, V_TITLE_MONO, FS_XL, ACCENT, true, WEIGHT_BOLD)
 	_label_var(t, V_HEADING, FS_L, TEXT, false, WEIGHT_BOLD)
 	_label_var(t, V_BRAND, FS_L, ACCENT, true, WEIGHT_BOLD)
 	_label_var(t, V_BRAND_SMALL, FS_S, ACCENT, true, WEIGHT_BOLD)
@@ -278,9 +292,40 @@ static func build() -> Theme:
 	_panel_var(t, V_TABLE_HEAD, box(PANEL, 0, LINE, 8))
 	_panel_var(t, V_TABLE_CELL, box(Color(0, 0, 0, 0), 0, LINE, 8))
 
+	# ---- IRIS console look: flat blocks, mono text, no rounded bubble
+	_panel_var(t, V_BLOCK_AI, _rule_box(Color(AI_BUBBLE, 0.55), ACCENT, 2, 12))
+	_panel_var(t, V_BLOCK_THINK, _rule_box(Color(0, 0, 0, 0), Color(ACCENT, 0.35), 1, 10))
+	_label_var(t, V_IRIS_PREFIX, FS_M, ACCENT, true, WEIGHT_BOLD)
+	t.set_type_variation(V_TEXT_IRIS, "RichTextLabel")
+	t.set_font("normal_font", V_TEXT_IRIS, mono())
+	t.set_font_size("normal_font_size", V_TEXT_IRIS, FS_M)
+	t.set_font("bold_font", V_TEXT_IRIS, mono(WEIGHT_BOLD))
+	t.set_font_size("bold_font_size", V_TEXT_IRIS, FS_M)
+	t.set_color("default_color", V_TEXT_IRIS, TEXT)
+
+	# ---- candidate outputs (choice buttons)
+	t.set_type_variation(V_CANDIDATE, "Button")
+	t.set_font("font", V_CANDIDATE, mono())
+	t.set_font_size("font_size", V_CANDIDATE, FS_S + 1)
+	t.set_stylebox("normal", V_CANDIDATE, _rule_box(PANEL, ACCENT_DIM, 3, 10))
+	t.set_stylebox("hover", V_CANDIDATE, _rule_box(Color(ACCENT_DIM, 0.45), ACCENT, 3, 10))
+	t.set_stylebox("pressed", V_CANDIDATE, _rule_box(ACCENT_DIM, ACCENT, 3, 10))
+	t.set_stylebox("disabled", V_CANDIDATE, _rule_box(BG, LINE, 3, 10))
+	t.set_stylebox("focus", V_CANDIDATE, StyleBoxEmpty.new())
+
+	# ---- evidence board
+	_panel_var(t, V_BCARD, box(PANEL_2, 4, LINE, 8))
+	_panel_var(t, V_BCARD_SEL, box(PANEL_2.lerp(ACCENT_DIM, 0.45), 4, ACCENT, 8))
+	_panel_var(t, V_BCARD_HYP, box(AI_BUBBLE, 4, ACCENT_DIM, 8))
+	_panel_var(t, V_BCARD_HYP_SEL, box(AI_BUBBLE.lerp(ACCENT_DIM, 0.6), 4, ACCENT, 8))
+	_panel_var(t, V_BCARD_BAD, box(PANEL_2.lerp(WARN, 0.25), 4, WARN, 8))
+	_panel_var(t, V_BOARD_CANVAS, box(BG, 2, LINE, 0))
+
 	# ---- bubble rows: side gutter set by apply_layout()
 	t.set_type_variation(V_ROW_AI, "MarginContainer")
 	t.set_type_variation(V_ROW_HUMAN, "MarginContainer")
+	t.set_type_variation(V_ROW_THINK, "MarginContainer")
+	t.set_constant("margin_left", V_ROW_THINK, 14)
 
 	# ---- rich text variations
 	t.set_type_variation(V_TEXT_MONO, "RichTextLabel")
@@ -299,10 +344,24 @@ static func build() -> Theme:
 ## Re-applies the layout-dependent theme constants (bubble row gutters).
 static func apply_layout(t: Theme, mode: int) -> void:
 	var g: int = metrics(mode).gutter
-	t.set_constant("margin_left", V_ROW_AI, g)
-	t.set_constant("margin_right", V_ROW_AI, 0)
+	# IRIS output is a full-width console block (no side gutter)
+	t.set_constant("margin_left", V_ROW_AI, 0)
+	t.set_constant("margin_right", V_ROW_AI, g / 3)
 	t.set_constant("margin_left", V_ROW_HUMAN, 0)
 	t.set_constant("margin_right", V_ROW_HUMAN, g)
+
+
+## Flat block with a coloured rule on the left edge only (console look).
+static func _rule_box(bg: Color, rule_color: Color, rule_w: int, pad: int) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = rule_color
+	s.border_width_left = rule_w
+	s.content_margin_left = pad + rule_w
+	s.content_margin_right = pad
+	s.content_margin_top = pad * 0.6
+	s.content_margin_bottom = pad * 0.6
+	return s
 
 
 static func _label_var(t: Theme, name: StringName, size: int, color: Color, use_mono := false, weight := WEIGHT_REGULAR) -> void:

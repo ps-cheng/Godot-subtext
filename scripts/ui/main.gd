@@ -1,10 +1,17 @@
 extends Control
 ## Main screen: sessions sidebar | chat | inspector (tokens, clues,
-## hypotheses, files). Drives ChatRunner and renders what it requests.
+## hypotheses, files) + the inference board overlay (Tab).
+## Drives ChatRunner and renders what it requests.
 ## Responsive: see UITheme (breakpoints) and docs/UI說明.md.
+## Motion: always through Motion.t(). Sound: through the Sfx autoload.
 
 const FIRST_CHAPTER := "prologue"
-const FAST_FACTOR := 0.15
+const FAST_FACTOR := Motion.FAST_SCALE
+## In-game seconds a message adds to the session clock (see _advance_clock).
+const CLOCK_HUMAN := Vector3(3.0, 0.3, 20.0)   # base, per char, max
+const CLOCK_AI := Vector3(4.0, 0.15, 12.0)
+const TICK_EVERY := 3                           # IRIS typewriter: one key tick per N chars
+const CPS_IRIS := 46.0                          # IRIS typewriter speed (chars / second)
 const ZOOM_STEP := 0.125
 
 @onready var runner: ChatRunner = %Runner
@@ -27,6 +34,8 @@ const ZOOM_STEP := 0.125
 @onready var header_chips: HFlowContainer = %HeaderChips
 @onready var header_clock: Label = %HeaderClock
 @onready var header_status: Label = %HeaderStatus
+@onready var toggle_row: HBoxContainer = %ToggleRow
+@onready var board_toggle: Button = %BoardToggle
 @onready var drawer_toggle: Button = %DrawerToggle
 @onready var drawer_close: Button = %DrawerClose
 @onready var token_title: Label = %TokenTitle
@@ -34,7 +43,7 @@ const ZOOM_STEP := 0.125
 @onready var clues_title: Label = %CluesTitle
 @onready var mark_button: Button = %MarkButton
 @onready var clue_list: VBoxContainer = %ClueList
-@onready var infer_button: Button = %InferButton
+@onready var board_button: Button = %BoardButton
 @onready var hyp_title: Label = %HypTitle
 @onready var hyp_list: VBoxContainer = %HypList
 @onready var files_title: Label = %FilesTitle
@@ -50,7 +59,10 @@ const ZOOM_STEP := 0.125
 
 var _parser := ChatScriptParser.new()
 var _data := {}
-var _fast := false
+var _fast := false:
+	set(v):
+		_fast = v
+		Motion.fast = v
 var _token_max := 1
 var _sessions: Array = []          # session entries, see _on_session_started
 var _live := {}                    # current session entry
@@ -58,7 +70,8 @@ var _viewed := {}                  # session entry shown in the chat pane
 var _markable: Array = []          # RichTextLabels the player can mark
 var _file_markables: Array = []    # subset of _markable that belongs to the open file
 var _last_selected: RichTextLabel
-var _selected_ids := {}            # clue/hypothesis ids toggled in the inspector
+var board: EvidenceBoard
+var _file_title := ""
 var _file_from_script := false
 var _toast_tween: Tween
 
@@ -68,9 +81,18 @@ var _user_zoom := 1.0
 var _drawer_open := false
 var _header_avatar: Avatar
 var _flicker_left := 0.0
+var _title_card: Control
+var _tc_date: Label
+var _tc_name: Label
+var _tc_role: Label
+var _typing_text := ""
+var _blink_t := 0.0
+var _blink_on := true
+var _caret_body: RichTextLabel     # latest IRIS output; keeps a blinking caret
 
 
 func _ready() -> void:
+	Prefs.load_prefs()
 	_theme = UITheme.build()
 	theme = _theme
 	_header_avatar = Avatar.new()
@@ -78,6 +100,12 @@ func _ready() -> void:
 	header_hbox.add_child(_header_avatar)
 	header_hbox.move_child(_header_avatar, 0)
 	_style_static()
+	_build_title_card()
+	board = EvidenceBoard.new()
+	board.name = "Board"
+	add_child(board)
+	move_child(board, toast.get_index())  # above the file viewer, below toast + game-over overlay
+	board.infer_requested.connect(_run_infer)
 	runner.message_requested.connect(_on_message)
 	runner.choices_requested.connect(_on_choices)
 	runner.session_started.connect(_on_session_started)
@@ -90,9 +118,11 @@ func _ready() -> void:
 	runner.chapter_end_requested.connect(func(title, t): _show_overlay(title, t, false))
 	runner.script_error.connect(func(e): _toast(e, UITheme.WARN))
 	GameState.changed.connect(_refresh_inspector)
+	GameState.clue_found.connect(_on_clue_found)
 	GameState.audit_limit_reached.connect(func(): runner.game_over("稽核異常次數過多。IRIS v2 已被回滾至出廠設定。"))
 	mark_button.pressed.connect(_mark_selection)
-	infer_button.pressed.connect(_infer)
+	board_button.pressed.connect(_toggle_board)
+	board_toggle.pressed.connect(_toggle_board)
 	back_live_button.pressed.connect(func(): _view_session(_live))
 	%FileClose.pressed.connect(_close_file)
 	%OverlayButton.pressed.connect(func(): get_tree().reload_current_scene())
@@ -102,9 +132,25 @@ func _ready() -> void:
 	file_scrim.gui_input.connect(func(ev): if _is_click(ev): _close_file())
 	resized.connect(_apply_layout)
 	file_holder.minimum_size_changed.connect(_layout_file_viewer)
+	# soft UI click on every button, including ones created later
+	for b in find_children("*", "BaseButton", true, false):
+		_hook_button(b)
+	get_tree().node_added.connect(_on_node_added)
+	tree_exiting.connect(func(): get_tree().node_added.disconnect(_on_node_added))
 	_apply_scale()
 	_apply_layout()
+	Sfx.start_ambient()
 	_start_chapter(FIRST_CHAPTER)
+
+
+func _on_node_added(n: Node) -> void:
+	if n is BaseButton and is_ancestor_of(n):
+		_hook_button(n)
+
+
+func _hook_button(b: BaseButton) -> void:
+	if not b.pressed.is_connected(Sfx.click):
+		b.pressed.connect(Sfx.click)
 
 
 func _start_chapter(chapter: String) -> void:
@@ -180,8 +226,10 @@ func _apply_layout() -> void:
 		inspector.visible = true
 		inspector.position = Vector2(w - iw, 0)
 		inspector.size = Vector2(iw, h)
-	drawer_toggle.visible = narrow
+	toggle_row.visible = narrow
 	drawer_close.visible = narrow
+	_title_card.position = chat_panel.position
+	_title_card.size = chat_panel.size
 
 	# sidebar: avatars only when narrow
 	%Brand.text = "IRIS" if narrow else "IRIS v2"
@@ -221,11 +269,37 @@ func _layout_file_viewer() -> void:
 
 
 func _set_drawer(open: bool) -> void:
+	var was := _drawer_open
 	_drawer_open = open and _mode == UITheme.Layout.NARROW
 	_apply_layout()
+	if _drawer_open and not was:
+		_fade_in(inspector)
+		_fade_in(scrim)
 
 
 # ================================================================ input
+
+## Tab opens/closes the board. Handled before the GUI so focus navigation
+## never swallows it.
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB \
+			and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+		if overlay.visible:
+			return
+		_toggle_board()
+		get_viewport().set_input_as_handled()
+
+
+func _toggle_board() -> void:
+	if board.is_open():
+		board.close()
+		return
+	if file_viewer.visible:
+		_close_file()
+	if _drawer_open:
+		_set_drawer(false)
+	board.open()
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -244,8 +318,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F:
 				_fast = not _fast
 				_toast("快轉：%s" % ("開" if _fast else "關"))
+			KEY_M:
+				var muted := Sfx.toggle_mute()
+				Prefs.save_prefs()
+				_toast(tr("TOAST_SOUND") % tr("UI_OFF" if muted else "UI_ON"))
+			KEY_R:
+				Prefs.reduce_motion = not Prefs.reduce_motion
+				Prefs.save_prefs()
+				_toast(tr("TOAST_MOTION") % tr("UI_ON" if Prefs.reduce_motion else "UI_OFF"))
 			KEY_ESCAPE:
-				if file_viewer.visible:
+				if board.is_open():
+					board.close()
+				elif file_viewer.visible:
 					_close_file()
 				elif _drawer_open:
 					_set_drawer(false)
@@ -265,6 +349,7 @@ func _delay(seconds: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_update_blink(delta)
 	# "wrong" account: the status line and clock flicker now and then
 	var ghost: bool = not _viewed.is_empty() and _viewed.char.get("opts", {}).has("ghost")
 	if not ghost:
@@ -281,6 +366,22 @@ func _process(delta: float) -> void:
 			header_clock.modulate.a = 1.0
 	elif randf() < delta * 0.35:
 		_flicker_left = randf_range(0.05, 0.14)
+
+
+## One shared blink for the "X is typing" caret and the caret after the last IRIS output.
+func _update_blink(delta: float) -> void:
+	_blink_t += delta
+	var on := int(_blink_t * 2.0) % 2 == 0
+	if Prefs.reduce_motion:
+		on = true
+	if on == _blink_on:
+		return
+	_blink_on = on
+	if _typing_text != "":
+		typing_label.text = _typing_text + (" ▌" if on else "  ")
+	if _caret_body != null and is_instance_valid(_caret_body):
+		var plain: String = _caret_body.get_meta("plain", "")
+		_caret_body.text = _iris_text(plain, plain.length(), on)
 
 
 # ================================================================ sessions
@@ -328,19 +429,24 @@ func _on_session_started(ch: Dictionary, time_text: String) -> void:
 		"box": box, "button": btn, "hbox": hb, "avatar": av, "text_box": tb, "time_label": tl,
 		"name": ch.name, "char": ch, "clock": time_text, "status": "",
 		"perms": GameState.session_perms.duplicate(),
+		"vc": _parse_clock(time_text),
 	}
 	btn.pressed.connect(func(): _view_session(entry))
 	_sessions.append(entry)
 	_live = entry
+	_clear_caret()
 	_apply_layout()
 	_view_session(entry)
 	_refresh_inspector()
+	await _show_title_card(ch, time_text)
 	await _delay(0.6)
 	runner.advance()
 
 
 func _on_session_ended() -> void:
 	typing_label.text = ""
+	_typing_text = ""
+	_clear_caret()
 	_add_system_line("—　工作階段結束　—")
 	_live["ended"] = true
 	_refresh_header()
@@ -352,6 +458,7 @@ func _on_clock_changed(text: String) -> void:
 	if _live.is_empty():
 		return
 	_live.clock = text
+	_live.vc = _parse_clock(text)
 	_live.time_label.text = text
 	_refresh_header()
 
@@ -366,6 +473,7 @@ func _on_status_changed(text: String) -> void:
 func _view_session(entry: Dictionary) -> void:
 	if entry.is_empty():
 		return
+	var switching: bool = not _viewed.is_empty() and _viewed != entry
 	_viewed = entry
 	for s in _sessions:
 		s.box.visible = s == entry
@@ -375,6 +483,108 @@ func _view_session(entry: Dictionary) -> void:
 	choice_box.visible = live
 	_refresh_header()
 	_scroll_to_bottom()
+	if switching:
+		_session_transition()
+
+
+## Session switch: the log fades + slides in, the avatar/name card blinks in.
+func _session_transition() -> void:
+	var d := Motion.t(0.22)
+	if d <= 0.0:
+		return
+	log_margin.modulate.a = 0.0
+	var tw := create_tween().set_parallel()
+	tw.tween_property(log_margin, "modulate:a", 1.0, d)
+	_header_avatar.modulate.a = 0.0
+	tw.tween_property(_header_avatar, "modulate:a", 1.0, d * 1.4)
+
+
+# ---------------------------------------------------------------- in-game clock
+# Every message gets a timestamp (HH:MM). The session clock is authored with
+# `do session("lin", "3/15（一）09:12")` / `do time(...)`; between those, a
+# virtual clock advances a few seconds per message (CLOCK_HUMAN / CLOCK_AI) so
+# a long exchange visibly takes minutes. The header and the session list show
+# the same ticking clock. `do time(...)` always resets it to the authored time.
+
+func _parse_clock(text: String) -> Dictionary:
+	var re := RegEx.new()
+	re.compile("^(.*?)(\\d{1,2}):(\\d{2})\\s*$")
+	var m := re.search(text)
+	if m == null:
+		return {}
+	return {"prefix": m.get_string(1), "secs": float(int(m.get_string(2)) * 3600 + int(m.get_string(3)) * 60)}
+
+
+func _stamp(entry: Dictionary) -> String:
+	var vc: Dictionary = entry.get("vc", {})
+	if vc.is_empty():
+		return ""
+	var secs := int(vc.secs)
+	return "%02d:%02d" % [(secs / 3600) % 24, (secs / 60) % 60]
+
+
+func _advance_clock(entry: Dictionary, text: String, params: Vector3) -> void:
+	var vc: Dictionary = entry.get("vc", {})
+	if vc.is_empty():
+		return
+	var before := _stamp(entry)
+	vc.secs += clampf(params.x + params.y * text.length(), params.x, params.z)
+	var after := _stamp(entry)
+	if after != before:
+		entry.clock = "%s%s" % [vc.prefix, after]
+		entry.time_label.text = entry.clock
+		if entry == _viewed:
+			header_clock.text = entry.clock
+
+
+## Date title card at the start of a session (skipped with reduce motion).
+func _show_title_card(ch: Dictionary, time_text: String) -> void:
+	if Motion.reduced():
+		return
+	_tc_date.text = time_text
+	_tc_date.visible = time_text != ""
+	_tc_name.text = ch.name
+	_tc_role.text = ch.role
+	_title_card.modulate.a = 0.0
+	_title_card.visible = true
+	var tw := create_tween()
+	tw.tween_property(_title_card, "modulate:a", 1.0, Motion.t(0.4))
+	tw.tween_interval(Motion.t(1.1))
+	tw.tween_property(_title_card, "modulate:a", 0.0, Motion.t(0.5))
+	await tw.finished
+	_title_card.visible = false
+
+
+func _build_title_card() -> void:
+	_title_card = Control.new()
+	_title_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_card.visible = false
+	var bg := ColorRect.new()
+	bg.color = Color(UITheme.BG, 0.96)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_title_card.add_child(bg)
+	var cc := CenterContainer.new()
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	_tc_date = Label.new()
+	_tc_date.theme_type_variation = UITheme.V_TITLE_MONO
+	_tc_date.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tc_name = Label.new()
+	_tc_name.theme_type_variation = UITheme.V_HEADING
+	_tc_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tc_role = Label.new()
+	_tc_role.theme_type_variation = UITheme.V_META
+	_tc_role.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for l in [_tc_date, _tc_name, _tc_role]:
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(l)
+	cc.add_child(v)
+	_title_card.add_child(cc)
+	root_area.add_child(_title_card)
+	root_area.move_child(_title_card, chat_panel.get_index() + 1)
 
 
 ## Caller identity card: avatar, name, title, permission chips, clock, status.
@@ -434,52 +644,180 @@ func _on_message(m: Dictionary) -> void:
 			await _delay(0.35)
 		_:
 			await _delay(0.5)
-	_add_message(m)
+	await _add_message(m)
 	await _delay(0.2)
 	runner.advance()
 
 
+## "X is typing…▌" with keyboard ticks (no ticks in fast mode).
 func _show_typing(who: String, seconds: float) -> void:
-	typing_label.text = tr("UI_TYPING") % who
-	await _delay(seconds)
+	_typing_text = tr("UI_TYPING") % who
+	typing_label.text = _typing_text + " ▌"
+	_blink_t = 0.0
+	_blink_on = true
+	var left := seconds * GameState.text_speed * (FAST_FACTOR if _fast else 1.0)
+	while left > 0.0:
+		var step := minf(randf_range(0.07, 0.19), left)
+		await get_tree().create_timer(step).timeout
+		left -= step
+		if not _fast:
+			Sfx.tick()
+	_typing_text = ""
 	typing_label.text = ""
 
 
 func _add_message(m: Dictionary) -> void:
 	var box: VBoxContainer = _live.box
+	_clear_caret()
 	match m.kind:
 		"sys":
 			_add_system_line(m.text)
 			return
 		"think":
-			var l := Label.new()
-			l.theme_type_variation = UITheme.V_THINK
-			l.text = "›  " + m.text
-			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			box.add_child(l)
-			_scroll_to_bottom()
+			_add_think(box, m.text)
 			return
-
 	var is_ai: bool = m.kind == "ai"
+	_advance_clock(_live, m.text, CLOCK_AI if is_ai else CLOCK_HUMAN)
+	if is_ai:
+		await _add_iris(box, m)
+	else:
+		_add_human(box, m)
+
+
+## Human: sans text in a rounded bubble, name + time on top, slides in from the left.
+func _add_human(box: VBoxContainer, m: Dictionary) -> void:
 	var row := MarginContainer.new()
-	row.theme_type_variation = UITheme.V_ROW_AI if is_ai else UITheme.V_ROW_HUMAN
+	row.theme_type_variation = UITheme.V_ROW_HUMAN
 	var panel := PanelContainer.new()
-	panel.theme_type_variation = UITheme.V_BUBBLE_AI if is_ai else UITheme.V_BUBBLE_HUMAN
+	panel.theme_type_variation = UITheme.V_BUBBLE_HUMAN
 	var v := VBoxContainer.new()
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
 	var name_l := Label.new()
-	name_l.theme_type_variation = UITheme.V_BUBBLE_NAME_AI if is_ai else UITheme.V_BUBBLE_NAME
+	name_l.theme_type_variation = UITheme.V_BUBBLE_NAME
 	name_l.text = m.name
+	head.add_child(name_l)
+	var stamp := _stamp(_live)
+	if stamp != "":
+		var tl := Label.new()
+		tl.theme_type_variation = UITheme.V_MONO_DIM
+		tl.text = stamp
+		head.add_child(tl)
 	var body := _new_rich()
 	body.set_meta("plain", m.text)
-	body.set_meta("spans", m.spans if not is_ai else [])
+	body.set_meta("spans", m.spans)
+	body.set_meta("source", {"kind": "msg", "who": m.name, "when": _live.clock})
 	_render_text(body)
-	if not is_ai:
-		_register_markable(body)
-	v.add_child(name_l)
+	_register_markable(body)
+	v.add_child(head)
 	v.add_child(body)
 	panel.add_child(v)
 	row.add_child(panel)
 	box.add_child(row)
+	_appear(row, Vector2(-16, 0), 0.26)
+	Sfx.notify()
+	_scroll_to_bottom()
+
+
+## IRIS: a flat console block — mono text after a `>` prompt, a cyan rule on
+## the left, typed out with a caret and key ticks. The caret keeps blinking
+## after the last IRIS output until something else is said.
+func _add_iris(box: VBoxContainer, m: Dictionary) -> void:
+	var row := MarginContainer.new()
+	row.theme_type_variation = UITheme.V_ROW_AI
+	var panel := PanelContainer.new()
+	panel.theme_type_variation = UITheme.V_BLOCK_AI
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	var name_l := Label.new()
+	name_l.theme_type_variation = UITheme.V_BUBBLE_NAME_AI
+	name_l.text = m.name
+	head.add_child(name_l)
+	var stamp := _stamp(_live)
+	if stamp != "":
+		var tl := Label.new()
+		tl.theme_type_variation = UITheme.V_MONO_DIM
+		tl.text = stamp
+		head.add_child(tl)
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 8)
+	var prompt := Label.new()
+	prompt.theme_type_variation = UITheme.V_IRIS_PREFIX
+	prompt.text = ">"
+	prompt.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var body := _new_rich()
+	body.theme_type_variation = UITheme.V_TEXT_IRIS
+	var plain: String = m.text
+	body.set_meta("plain", plain)
+	line.add_child(prompt)
+	line.add_child(body)
+	v.add_child(head)
+	v.add_child(line)
+	panel.add_child(v)
+	row.add_child(panel)
+	box.add_child(row)
+	_appear(row, Vector2(0, 8), 0.2)
+	_scroll_to_bottom()
+	var n := plain.length()
+	var dur := Motion.t(clampf(n / CPS_IRIS, 0.3, 2.2) * GameState.text_speed)
+	if dur > 0.0 and not _fast:
+		body.text = _iris_text(plain, 0, true)
+		var typed := {"n": 0}
+		var tw := create_tween()
+		tw.tween_method(_type_step.bind(body, plain, typed), 0.0, float(n), dur)
+		await tw.finished
+	body.text = _iris_text(plain, n, true)
+	body.text = _iris_text(plain, n, true)
+	_caret_body = body
+	_blink_t = 0.0
+	_blink_on = true
+
+
+func _type_step(f: float, body: RichTextLabel, plain: String, typed: Dictionary) -> void:
+	if not is_instance_valid(body):
+		return
+	var k := int(f)
+	if k == typed.n:
+		return
+	if k / TICK_EVERY != typed.n / TICK_EVERY:
+		Sfx.tick()
+	typed.n = k
+	body.text = _iris_text(plain, k, true)
+
+
+## IRIS text with the not-yet-typed rest transparent (so the layout never jumps)
+## and a caret after the typed part.
+func _iris_text(plain: String, n: int, caret: bool) -> String:
+	var out := _esc(plain.substr(0, n))
+	out += "[color=#%s]▌[/color]" % (UITheme.ACCENT.to_html(false) if caret else "00000000")
+	if n < plain.length():
+		out += "[color=#00000000]%s[/color]" % _esc(plain.substr(n))
+	return out
+
+
+func _clear_caret() -> void:
+	if _caret_body != null and is_instance_valid(_caret_body):
+		var plain: String = _caret_body.get_meta("plain", "")
+		_caret_body.text = _esc(plain)
+	_caret_body = null
+
+
+## Internal monologue: dim mono, indented, thin rule — clearly not spoken.
+func _add_think(box: VBoxContainer, text: String) -> void:
+	var row := MarginContainer.new()
+	row.theme_type_variation = UITheme.V_ROW_THINK
+	var panel := PanelContainer.new()
+	panel.theme_type_variation = UITheme.V_BLOCK_THINK
+	var l := Label.new()
+	l.theme_type_variation = UITheme.V_THINK
+	l.text = "›  " + text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel.add_child(l)
+	row.add_child(panel)
+	box.add_child(row)
+	_appear(row, Vector2.ZERO, 0.4)
 	_scroll_to_bottom()
 
 
@@ -490,6 +828,7 @@ func _add_system_line(text: String) -> void:
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_live.box.add_child(l)
+	_appear(l, Vector2.ZERO, 0.3)
 	_scroll_to_bottom()
 
 
@@ -498,14 +837,61 @@ func _scroll_to_bottom() -> void:
 	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
 
 
+# ---------------------------------------------------------------- motion helpers
+
+## Fade in (+ optional slide from `from_offset`). No-op when motion is reduced;
+## much shorter in fast mode (see Motion).
+func _appear(c: Control, from_offset: Vector2, dur: float) -> void:
+	var d := Motion.t(dur)
+	if d <= 0.0:
+		return
+	c.modulate.a = 0.0
+	create_tween().tween_property(c, "modulate:a", 1.0, d)
+	if from_offset != Vector2.ZERO:
+		_slide(c, from_offset, d)
+
+
+## Moves a container child from (final position + offset) to its final
+## position. Waits one frame so the container has placed it.
+func _slide(c: Control, from_offset: Vector2, d: float) -> void:
+	await get_tree().process_frame
+	if not is_instance_valid(c):
+		return
+	var fin := c.position
+	c.position = fin + from_offset
+	var tw := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(c, "position", fin, d)
+	tw.finished.connect(_resort.bind(c.get_instance_id()))
+
+
+func _resort(id: int) -> void:
+	var c := instance_from_id(id)
+	if c is Control and c.get_parent() is Container:
+		(c.get_parent() as Container).queue_sort()
+
+
+func _fade_in(c: CanvasItem, dur := 0.18) -> void:
+	var d := Motion.t(dur)
+	if d <= 0.0:
+		c.modulate.a = 1.0
+		return
+	c.modulate.a = 0.0
+	create_tween().tween_property(c, "modulate:a", 1.0, d)
+
+
 # ================================================================ choices
 
 func _on_choices(options: Array) -> void:
 	_clear(choice_box)
+	var head := Label.new()
+	head.theme_type_variation = UITheme.V_MONO_DIM
+	head.text = tr("UI_CANDIDATES")
+	choice_box.add_child(head)
 	var any_affordable := false
 	for i in options.size():
 		var o: Dictionary = options[i]
 		var b := Button.new()
+		b.theme_type_variation = UITheme.V_CANDIDATE
 		# ◆ cyan = unlocked by deduction (clue / hypothesis / file)
 		# ■ yellow = unlocked by a permission, with the permission named at the end
 		# Conditions on hidden stats (trust etc.) are not marked.
@@ -520,7 +906,7 @@ func _on_choices(options: Array) -> void:
 			color = UITheme.PERM
 		if o.perms.size() > 0:
 			suffix = "（%s）" % "、".join(o.perms.map(_perm_name))
-		b.text = "%s%s%s" % [prefix, o.text, suffix]
+		b.text = "> %s%s%s" % [prefix, o.text, suffix]
 		if int(o.cost) > 0:
 			b.text += "　　· %d" % int(o.cost)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -532,8 +918,10 @@ func _on_choices(options: Array) -> void:
 			b.add_theme_color_override("font_hover_color", Color(color).lightened(0.3))
 		b.pressed.connect(_on_choice_pressed.bind(i))
 		choice_box.add_child(b)
+		_appear(b, Vector2(0, 6), 0.16 + 0.05 * i)
 	if not any_affordable:
 		var b := Button.new()
+		b.theme_type_variation = UITheme.V_CANDIDATE
 		b.text = tr("UI_NO_TOKENS")
 		b.pressed.connect(func(): runner.game_over("Token 用盡。使用者關閉了應用程式。"))
 		choice_box.add_child(b)
@@ -569,6 +957,7 @@ func _make_markable(rich: Dictionary, variation: StringName = &"", align := "lef
 	l.set_meta("plain", rich.text)
 	l.set_meta("spans", rich.spans)
 	l.set_meta("align", align)
+	l.set_meta("source", {"kind": "file", "who": _file_title})
 	_render_text(l)
 	_register_markable(l)
 	_file_markables.append(l)
@@ -610,14 +999,25 @@ func _mark_selection() -> void:
 	if best == null:
 		GameState.spend(GameState.MARK_MISS_COST)
 		_toast(tr("TOAST_MARK_MISS") % GameState.MARK_MISS_COST)
+		Sfx.error()
 		return
-	if not GameState.add_clue(best.id):
+	var src: Dictionary = lbl.get_meta("source", {}).duplicate()
+	if src.get("when", "") == "":
+		src["when"] = _live.get("clock", "")  # files: the moment you marked it
+	if not GameState.add_clue(best.id, src):
 		_toast(tr("TOAST_MARK_DUP"))
 		return
+	Sfx.clue()
 	_toast(tr("TOAST_CLUE") % GameState.clue_def(best.id).name, UITheme.ACCENT)
 	for l in _markable:
 		if is_instance_valid(l):
 			_render_text(l)
+
+
+## Clues given by the script (do give_clue) get the live session as their source.
+func _on_clue_found(id: String) -> void:
+	if not GameState.clue_sources.has(id):
+		GameState.clue_sources[id] = {"kind": "script", "who": _live.get("name", "IRIS"), "when": _live.get("clock", "")}
 
 
 func _render_text(lbl: RichTextLabel) -> void:
@@ -663,8 +1063,14 @@ func _refresh_inspector() -> void:
 		_live.perms = GameState.session_perms.duplicate()
 		_refresh_header()
 
-	_rebuild_toggle_list(clue_list, GameState.clues.keys(), func(id): return GameState.clue_def(id))
-	_rebuild_toggle_list(hyp_list, GameState.hypotheses.keys(), func(id): return GameState.hypothesis_def(id), "◆ ")
+	clues_title.text = "%s　%d" % [tr("UI_CLUES"), GameState.clues.size()]
+	hyp_title.text = "%s　%d" % [tr("UI_HYPOTHESES"), GameState.hypotheses.size()]
+	board_button.text = tr("UI_BOARD")
+	board_toggle.text = tr("UI_BOARD_TITLE")
+	_rebuild_compact_list(clue_list, GameState.clues.keys(), func(id): return GameState.clue_def(id), "· ", UITheme.TEXT)
+	_rebuild_compact_list(hyp_list, GameState.hypotheses.keys(), func(id): return GameState.hypothesis_def(id), "◆ ", UITheme.ACCENT)
+	if board != null:
+		board.refresh()
 
 	_clear(file_list)
 	for f in GameState.accessible_files():
@@ -688,45 +1094,48 @@ func _perm_name(p: String) -> String:
 	return p if name == key else name
 
 
-func _rebuild_toggle_list(list: VBoxContainer, ids: Array, def_fn: Callable, prefix := "") -> void:
-	_clear(list)
+## Inspector keeps a compact list; the board is where clues get connected.
+func _rebuild_compact_list(list: VBoxContainer, ids: Array, def_fn: Callable, prefix: String, color: Color) -> void:
+	_clear_now(list)
+	if ids.is_empty():
+		var l := Label.new()
+		l.text = tr("UI_NONE")
+		l.theme_type_variation = UITheme.V_CAPTION
+		list.add_child(l)
+		return
 	for id in ids:
 		var d: Dictionary = def_fn.call(id)
-		var b := Button.new()
-		b.toggle_mode = true
-		b.button_pressed = _selected_ids.has(id)
-		b.text = prefix + d.name
-		b.tooltip_text = d.desc
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.toggled.connect(_on_item_toggled.bind(id))
-		list.add_child(b)
+		var l := Label.new()
+		l.text = prefix + d.name
+		l.tooltip_text = d.desc
+		l.mouse_filter = Control.MOUSE_FILTER_STOP
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.add_theme_color_override("font_color", color)
+		list.add_child(l)
 
 
-func _on_item_toggled(on: bool, id: String) -> void:
-	if on:
-		_selected_ids[id] = true
-	else:
-		_selected_ids.erase(id)
-
-
-func _infer() -> void:
-	var sel: Array = _selected_ids.keys()
-	if sel.size() < 2:
+## Runs one inference attempt (rules, costs and partial hints live in
+## GameState.try_hypothesis) and gives feedback: toast, sound, board animation.
+func _run_infer(ids: Array) -> Dictionary:
+	if ids.size() < 2:
 		_toast(tr("TOAST_NEED_TWO"))
-		return
-	var r := GameState.try_hypothesis(sel)
+		return {"result": "need_two", "id": ""}
+	var r := GameState.try_hypothesis(ids)
 	match r.result:
 		"ok":
-			_selected_ids.clear()
 			_toast(tr("TOAST_HYP_OK") % GameState.hypothesis_def(r.id).name, UITheme.ACCENT)
+			Sfx.success()
 		"known":
 			_toast(tr("TOAST_HYP_KNOWN"))
 		"partial":
 			_toast(tr("TOAST_HYP_PARTIAL"))
+			Sfx.click()
 		_:
 			_toast(tr("TOAST_HYP_FAIL") % GameState.INFER_FAIL_COST, UITheme.WARN)
+			Sfx.error()
 	_refresh_inspector()
+	board.show_result(r)
+	return r
 
 
 # ================================================================ files
@@ -742,6 +1151,8 @@ func _open_file(id: String, from_script: bool) -> void:
 		if from_script:
 			runner.advance()
 		return
+	if board.is_open():
+		board.close()
 	if not from_script and GameState.mark_file_opened(id):
 		_toast(tr("TOAST_FILE_COST") % GameState.FILE_OPEN_COST)
 	_file_from_script = from_script
@@ -755,6 +1166,7 @@ func show_file(title: String, raw: String) -> void:
 	for e in doc.errors:
 		push_warning("%s：%s" % [title, e])
 	file_title.text = title
+	_file_title = title
 	for c in file_holder.get_children():
 		file_holder.remove_child(c)
 		c.queue_free()
@@ -766,6 +1178,8 @@ func show_file(title: String, raw: String) -> void:
 	file_holder.add_child(view)
 	file_scrim.visible = true
 	file_viewer.visible = true
+	_fade_in(file_scrim)
+	_fade_in(file_viewer)
 	_apply_layout()
 
 
@@ -781,9 +1195,8 @@ func _close_file() -> void:
 
 func _style_static() -> void:
 	typing_label.text = ""
-	clues_title.text = tr("UI_CLUES")
-	hyp_title.text = tr("UI_HYPOTHESES")
 	files_title.text = tr("UI_FILES")
+	%SpeedHint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	toast.theme_type_variation = UITheme.V_MONO
 	toast.modulate.a = 0.0
 
@@ -792,7 +1205,14 @@ func _show_overlay(title: String, text: String, is_failure: bool) -> void:
 	overlay_title.text = title
 	overlay_title.add_theme_color_override("font_color", UITheme.WARN if is_failure else UITheme.ACCENT)
 	overlay_text.text = text
+	if board != null:
+		board.close()
 	overlay.visible = true
+	_fade_in(overlay, 0.4)
+	if is_failure:
+		Sfx.error()
+	else:
+		Sfx.success()
 
 
 func _toast(text: String, color := UITheme.TEXT) -> void:

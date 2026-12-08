@@ -20,6 +20,7 @@ var text_speed := 1.0  # multiplier for typing delays (smaller = faster)
 var defs := {}
 var vars := {}
 var clues := {}        # id -> true
+var clue_sources := {} # id -> {kind: msg|file|script, who: String, when: String} (shown on the board)
 var hypotheses := {}   # id -> true
 var opened_files := {} # id -> true
 var current_character := {}
@@ -42,6 +43,7 @@ func reset(new_defs: Dictionary) -> void:
 	defs = new_defs
 	vars = {"tokens": 600, "audit": 0}
 	clues.clear()
+	clue_sources.clear()
 	hypotheses.clear()
 	opened_files.clear()
 	current_character = {}
@@ -78,10 +80,14 @@ func has_item(id: String) -> bool:
 	return clues.has(id) or hypotheses.has(id) or opened_files.has(id)
 
 
-func add_clue(id: String) -> bool:
+## source (optional): where the clue came from, for the inference board:
+## {kind: "msg"|"file"|"script", who: speaker name or file title, when: in-game time text}.
+func add_clue(id: String, source: Dictionary = {}) -> bool:
 	if clues.has(id):
 		return false
 	clues[id] = true
+	if not source.is_empty():
+		clue_sources[id] = source
 	clue_found.emit(id)
 	changed.emit()
 	return true
