@@ -148,7 +148,18 @@ func _run() -> void:
 		inside = inside and Rect2(Vector2.ZERO, board.canvas.size).grow(1.0).encloses(r)
 	check(inside, "all cards are laid out inside the canvas")
 	var card = board.cards["predecessor"]
-	check(card.get_child(0).get_child(0).get_child(0).text == "林以真" and card.get_child(0).get_child(0).get_child_count() == 3, "card shows source + in-game time + text")
+	check(card is TextClueCard and card.kind == "text", "a clue without `kind` is a text card")
+	check(card.source_label.text == "林以真" and card.time_label.text.contains("3/15") and card.title_label.text == gs.clue_def("predecessor").name, "card shows source + in-game time + text")
+	check(Rect2(Vector2.ZERO, card.size).has_point(card.pin_point()), "the push-pin sits on the card")
+	check(board.canvas.get_child(board.canvas.get_child_count() - 1) == board.canvas.top, "pins layer is drawn above the cards")
+	var tie: Array = board.canvas.ties("predecessor", "report_policy")
+	var ra := Rect2(board.cards["predecessor"].position, board.cards["predecessor"].size)
+	var rb := Rect2(board.cards["report_policy"].position, board.cards["report_policy"].size)
+	check(ra.has_point(tie[0]) and rb.has_point(tie[1]) and tie[0].distance_to(rb.get_center()) < ra.get_center().distance_to(rb.get_center()), "a thread is pinned just inside each card, on the side facing the other card")
+	check(tie[0].distance_to(board.cards["predecessor"].position + board.cards["predecessor"].port_center()) >= 14.0, "thread pins keep clear of the ○ ring")
+	check(absf(card.tilt) <= deg_to_rad(BoardStyle.MAX_TILT_DEG) + 0.001 and card.rotation == 0.0, "paper is tilted, the card (text) is not")
+	var pts := BoardStyle.thread_points(Vector2(0, 0), Vector2(200, 0))
+	check(pts[pts.size() / 2].y > 4.0 and pts[0] == Vector2.ZERO and pts[pts.size() - 1].is_equal_approx(Vector2(200, 0)), "a thread sags between its two pins")
 
 	# ---- connect: click-select fallback
 	board.toggle_select("predecessor")
@@ -175,6 +186,7 @@ func _run() -> void:
 	board.infer()
 	await _frames(3)
 	check(gs.hypotheses.has("h_seat_is_chen"), "board infer -> hypothesis formed")
+	check(board.cards.has("h_seat_is_chen") and board.cards["h_seat_is_chen"] is HypothesisCard, "hypothesis node is a HypothesisCard")
 	check(gs.tokens() == tokens0, "successful inference costs nothing")
 	check(board.draft_ids.is_empty(), "draft cleared after success")
 	check(board.cards.has("h_seat_is_chen") and board.cards["h_seat_is_chen"].is_hyp, "hypothesis appears as its own node")
@@ -206,6 +218,35 @@ func _run() -> void:
 	board.infer()
 	await _frames(2)
 	check(gs.hypotheses.has("h_chen_asked_iris") and board.cards.has("h_chen_asked_iris"), "second hypothesis formed and drawn")
+
+	# ---- card kinds: image (story def or runtime source), file snippet, unknown -> text
+	gs.defs.clues["test_photo"] = {"id": "test_photo", "name": "走廊監視器截圖", "desc": "測試用", "kind": "image", "image": "res://tests/fixtures/board_photo.png"}
+	gs.add_clue("test_photo", {"kind": "file", "who": "CAM-03", "when": "3/5（五）21:14"})
+	var shot := ImageTexture.create_from_image(Image.create(32, 20, false, Image.FORMAT_RGB8))
+	gs.add_clue("test_region", {"kind": "screen", "who": "螢幕", "when": "3/16（二）02:13", "card": {"kind": "image", "image": shot, "title": "選取的區域"}})
+	gs.add_clue("test_print", {"kind": "file", "who": "請款單.pdf", "when": "", "card": {"kind": "file", "snippet": "顧問費 4,800,000"}})
+	gs.add_clue("test_odd", {"kind": "msg", "who": "x", "when": "", "card": {"kind": "no_such_kind"}})
+	board.refresh()
+	await _frames(3)
+	var ph = board.cards.get("test_photo")
+	check(ph is ImageClueCard and ph.photo.texture != null and ph.caption_label.text == "走廊監視器截圖", "image kind from the clue def: photo + caption")
+	check(ph != null and ph.size.y > BoardCard.BASE_H, "image card is taller than a text card")
+	var rg = board.cards.get("test_region")
+	check(rg is ImageClueCard and rg.photo.texture == shot and rg.caption_label.text == "選取的區域", "image kind from a runtime source (selected region)")
+	var pr = board.cards.get("test_print")
+	check(pr is FileSnippetCard and pr.snippet_label.text == "顧問費 4,800,000", "file kind shows a snippet")
+	check(board.cards.get("test_odd") is TextClueCard, "unknown kind falls back to a text card")
+	var ov := false
+	for id in board.cards:
+		for id2 in board.cards:
+			if id < id2:
+				var r1 := Rect2(board.cards[id].position, board.cards[id].size)
+				ov = ov or r1.intersects(Rect2(board.cards[id2].position, board.cards[id2].size)) and not board.cards[id].user_moved and not board.cards[id2].user_moved
+	check(not ov, "auto-placed cards of mixed heights don't overlap")
+	board.toggle_select("test_photo")
+	board.toggle_select("test_print")
+	check(board.draft_edges == [["test_photo", "test_print"]], "new kinds connect like any card")
+	board.clear_draft()
 
 	# ---- layouts: wide, medium, narrow (drawer mode)
 	for sz in [Vector2i(1280, 720), Vector2i(900, 700), Vector2i(520, 760)]:
