@@ -29,13 +29,13 @@ const OVERRIDE_EXTS := ["wav", "ogg", "mp3"]
 const VOLUME_DB := {
 	"notify": -2.0, "iris_reply": -6.0, "click": -8.0,
 	"error": -3.0, "clue": -3.0, "success": -3.0,
-	"think": -11.0,
+	"think": -11.0, "capture": -5.0,
 }
 ## Minimum seconds between two plays of the same sound.
 const MIN_GAP := {
 	"notify": 0.45, "iris_reply": 0.5, "click": 0.06,
 	"error": 0.4, "clue": 0.4, "success": 0.5,
-	"think": 1.5,
+	"think": 1.5, "capture": 0.25,
 }
 
 var _streams := {}
@@ -96,6 +96,11 @@ func iris_reply() -> void:
 ## IRIS thinks: a new thought bubble appears (rate limited: one per burst).
 func think() -> void:
 	_play("think")
+
+
+## Capture (擷取) succeeded: a soft camera shutter.
+func capture() -> void:
+	_play("capture")
 
 
 func click() -> void:
@@ -251,6 +256,7 @@ func _build_streams() -> void:
 	_streams["success"] = _make(_bells([[523.3, 0.0, 0.12], [659.3, 0.09, 0.12], [784.0, 0.18, 0.26]], 0.70, 0.5, 4500.0), RATE)
 	# IRIS thought: one high, glassy note with a slow attack, very quiet (cold, inward)
 	_streams["think"] = _make(_glass(1567.98, 0.42), RATE)
+	_streams["capture"] = _make(_shutter(), RATE)
 	_streams["hum"] = _hum()
 	for n in _streams.keys():
 		_source[n] = "synth"
@@ -368,6 +374,24 @@ func _bells(notes: Array, length: float, gain: float, cutoff: float, bell := 0.0
 			out[i] += s * env * gain * 0.5
 	_lowpass(out, cutoff)
 	_fade_tail(out)
+	return out
+
+
+## A soft camera shutter: two low-passed noise clicks (open / close) with a
+## round low thump, the second one quieter. ~0.16 s.
+func _shutter() -> PackedFloat32Array:
+	var n := int(0.16 * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var parts := [[0.0, 1.0, 2600.0, 130.0, 41], [0.075, 0.6, 3200.0, 170.0, 59]]
+	for p in parts:
+		var tap := _key_tap(0.05, p[2], p[3], p[4])
+		var i0 := int(float(p[0]) * RATE)
+		for i in tap.size():
+			if i0 + i < n:
+				out[i0 + i] += tap[i] * float(p[1])
+	_lowpass(out, 5000.0)
+	_fade_tail(out, 0.02)
 	return out
 
 

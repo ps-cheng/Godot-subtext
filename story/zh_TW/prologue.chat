@@ -31,6 +31,12 @@
 @clue langheng       | 朗衡顧問                   | 收取 Q1 顧問費的公司。
 @clue v1_shutdown    | v1 因「異常行為」下架       | 前一版 IRIS 在上週被緊急下架。
 @clue report_policy  | 「問起陳立，依政策回報」    | 許蔓的指示：任何人問起陳立，都要回報給她。
+@clue chen_online    | 已停用的帳號亮起綠燈       | 3/16 02:13，「帳號狀態：已停用」的陳立帳號，狀態燈變成了線上（綠燈）。
+
+# ---- 熱區（非文字線索，用「擷取」取得：右鍵點它，或按 C 框選）---------
+#      線索 id | 錨點（逗號分隔＝任一個都算）| 條件（可省略）
+#      陳立的帳號上線之後，標題列的頭像（綠色狀態點）或狀態文字可以被擷取。
+@hotspot chen_online | header:chen.avatar, header:chen.status | presence_is("chen", "online")
 
 # ---- 推論：id = 線索 + 線索 | 名稱 | 說明 -------------------------------
 @hypothesis h_seat_is_chen = predecessor + report_policy | 林以真坐的是陳立的位子 | 「已經不在」的前一個人，就是公司不准談論的陳立。

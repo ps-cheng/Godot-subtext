@@ -256,6 +256,20 @@ func get_v(name: String) -> Variant:
 	return gs.get_var(name)
 
 
+## True if the character's presence is `state` (online / idle / dnd / offline).
+## For conditions, e.g. a hotspot: presence_is("chen", "online")
+func presence_is(char_id: String, state: String) -> bool:
+	return String(gs.presence_of(char_id).state) == state
+
+
+## Evaluates a condition like an option's [if …] (used for @hotspot conditions).
+## Empty = true. Errors are reported like any script error and count as false.
+func eval_condition(cond: String) -> bool:
+	if cond.strip_edges() == "" or data.is_empty():
+		return cond.strip_edges() == ""
+	return _truthy(_eval(cond, 0))
+
+
 ## Starts a new session with a character. Blocks until the UI calls advance().
 ## time_text: the in-game clock shown in the header, e.g. "3/16（二）02:13".
 ## options: extra display options for this session only, e.g. "ghost" or

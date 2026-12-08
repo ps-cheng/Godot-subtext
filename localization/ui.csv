@@ -22,7 +22,7 @@ UI_STATUS_OFFLINE,● 離線,● Offline
 UI_STATUS_DISABLED,帳號狀態：已停用,Account status: disabled
 UI_STATUS_ENDED,工作階段已結束,Session ended
 UI_NONE,（無）,(none)
-UI_SPEED,"F 快轉 · M 靜音 · R 減少動態 · Tab 推論板 · H 思考紀錄","F fast · M mute · R reduce motion · Tab board · H thoughts"
+UI_SPEED,"F 快轉 · M 靜音 · R 減少動態 · Tab 推論板 · H 思考紀錄 · C 擷取","F fast · M mute · R reduce motion · Tab board · H thoughts · C capture"
 TOAST_MARK_MISS,這段文字看不出關聯。（-%d Token）,Nothing relevant here. (-%d tokens)
 TOAST_MARK_DUP,已經標記過了。,Already marked.
 TOAST_NO_SELECTION,先在訊息中選取文字。,Select some text in a message first.
@@ -64,3 +64,12 @@ UI_THOUGHT_HEAD,IRIS · 內部推理,IRIS · internal
 UI_THOUGHT_HISTORY_BTN,紀錄 H,log H
 UI_THOUGHT_HISTORY,IRIS 思考紀錄　%d,IRIS thought log　%d
 UI_THOUGHT_SOURCE,IRIS（思考）,IRIS (thought)
+UI_CAPTURE_BTN,擷取畫面（C）,Capture (C)
+UI_CAPTURE_HINT,"擷取：拖曳框選畫面上可疑的地方 · 框越大越貴（上限 %d%%）· 右鍵／Esc／C 取消","Capture: drag a box around something suspicious · bigger costs more (max %d%%) · right-click / Esc / C cancels"
+UI_CAPTURE_COST,%d Token · %.1f%%,%d tokens · %.1f%%
+UI_CAPTURE_OVER,太大：%.0f%% ＞ %d%%,Too big: %.0f%% > %d%%
+TOAST_CAPTURE_OK,擷取：%s,Captured: %s
+TOAST_CAPTURE_MISS,框裡沒有可疑的東西。（-%d Token）,Nothing suspicious in that box. (-%d tokens)
+TOAST_CAPTURE_POINT_MISS,這裡沒有可疑的東西。（-%d Token）,Nothing suspicious here. (-%d tokens)
+TOAST_CAPTURE_OVERSIZE,範圍太大，無法擷取（上限 %d%%）。,Too big to capture (max %d%%).
+TOAST_CAPTURE_DUP,已經擷取過了。,Already captured.

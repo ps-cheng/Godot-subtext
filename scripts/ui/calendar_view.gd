@@ -113,6 +113,8 @@ func _show_week() -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.text = "%s  %s" % [DAY_NAMES[i], FileDoc.md_of(monday + i * 86400) if monday != 0 else ""]
 		p.add_child(l)
+		if monday != 0:
+			CaptureRules.tag(p, "calendar:" + FileDoc.md_of(monday + i * 86400))   # capture anchor calendar:<M/D>
 		head.add_child(p)
 	grid.add_child(head)
 
@@ -198,6 +200,8 @@ class _DayColumn extends Control:
 			v.add_child(rtl)
 			panel.add_child(v)
 			add_child(panel)
+			# capture anchor calendar:<M/D HH:MM>
+			CaptureRules.tag(panel, "calendar:%d/%d %02d:%02d" % [e.month, e.day, e.start / 60, e.start % 60])
 			panel.minimum_size_changed.connect(_layout)
 			_items.append({"panel": panel, "start": e.start, "end": e.end, "lane": lane, "lanes": lanes})
 		_layout()

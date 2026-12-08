@@ -9,12 +9,14 @@
 |---|---|
 | `Tab` | 開／關推論板（`Esc` 也可關閉） |
 | `E` / 右鍵 | 把選取的文字標記為線索 |
+| 右鍵（沒有選取文字時） | **擷取**滑鼠下的東西（熱區） |
+| `C` | 進入／離開**擷取模式**：拖曳框選一塊畫面（右鍵、`Esc` 也會取消） |
 | `H` | 開／關 IRIS 思考紀錄（也可以點左下角的 IRIS 頭像） |
 | `F` | 快轉（打字、動畫都縮短） |
 | `M` | 靜音／取消靜音（會記住） |
 | `R` | 減少動態（會記住） |
 | `Ctrl` + `+` `-` `0` | UI 縮放 |
-| `Esc` | 關閉思考紀錄／推論板／檔案／抽屜 |
+| `Esc` | 取消擷取模式／關閉思考紀錄／推論板／檔案／抽屜 |
 
 ---
 
@@ -137,9 +139,9 @@ const SYSTEM_MONO := [...]
 卡片資料（`BoardCards.clue_data(id)`）＝ `{id, kind, title, desc, who, when, …}`，`kind` 與額外欄位的來源（後者覆蓋前者）：
 
 1. 線索定義 `GameState.defs.clues[id]` 的欄位（例如 `{"kind": "image", "image": "res://…"}`）。
-   目前 `@clue` 語法只有三欄（`chat_script_parser.gd` 未解析 kind），劇本要用圖片線索時需在 parser 加一欄或選項。
+   劇本用 `@clue` 的第 4 欄設定（`kind=image, image=res://…`，見 `docs/寫作指南.md`「線索卡片的種類」）。
 2. 加入線索時的來源 `GameState.add_clue(id, {kind:…, who:…, when:…, card: {kind: "image", image: <Texture2D>, title: "…"}})`
-   的 `card` 字典——給執行中產生的線索用（例如玩家在畫面上框選的區域、截圖）。
+   的 `card` 字典——給執行中產生的線索用：**擷取**到的線索用這個放截圖（`{kind: "image", image: <ImageTexture>}`，見「擷取」）。
 
 不認得的 `kind` 會退回 `text`（並印出警告）。測試用圖片：`tests/fixtures/board_photo.png`（程式產生，非外部素材）。
 
@@ -150,6 +152,7 @@ const SYSTEM_MONO := [...]
    視需要覆寫 `card_height(w)`（較高的卡片，排列會自動以每列最高的卡片計算）、`_paper_color()`、`_draw_paper(r)`（紙上的裝飾，已套用歪斜）。
 2. 在 `scripts/ui/board/board_cards.gd` 的 `KINDS` 加一行 `"calendar": preload(".../calendar_clue_card.gd")`。
 3. 在 `tests/board_test.gd` 的「card kinds」段加一個測試。
+4. 要讓劇本的 `@clue … | kind=calendar` 能用：在 `chat_script_parser.gd` 的 `CLUE_KINDS` 加上名字。
 互動（點選、拖曳、拉線、放下、失敗閃爍）都在基底 `BoardCard`，新種類不用處理。
 
 ---
@@ -201,6 +204,35 @@ const SYSTEM_MONO := [...]
 
 ---
 
+## 擷取（右鍵／C 框選）
+
+「選文字標記」之外的第二種取得線索的方式，用來拿**非文字**的線索（狀態燈、頭像、行事曆的格子…）。
+劇本用 `@hotspot` 設定熱區（語法、錨點清單、花費見 `docs/寫作指南.md`）。
+
+程式：`scripts/ui/capture_rules.gd`（`CaptureRules`：常數、花費、「完整包住」的判斷、錨點語法）、
+`scripts/ui/hotspots.gd`（`Hotspots`：錨點 → 畫面上的矩形）、`scripts/ui/capture_layer.gd`（`CaptureLayer`：擷取模式的遮罩、框、花費預覽、快門閃光），
+`main.gd` 的「capture (擷取)」段落（`capture_at()`、`capture_rect()`、截圖）。
+
+- **右鍵**：
+  - 滑鼠下有**選取中的文字** → 和以前一樣標記文字（規則不變）。
+  - 否則，滑鼠下有**有效的熱區** → 擷取（免費）。
+  - 否則，滑鼠下是「可擷取的元素」（標題列的頭像／名字／狀態／時間、左側清單的頭像、任何訊息泡泡、檔案內容、行事曆的格子與事件、表格格子、信件欄位）→ 擷取失敗，扣 5。
+  - 點在空白背景、按鈕、捲軸上 → 什麼都不會發生。
+- **擷取模式（`C`，或檢視面板的「擷取畫面（C）」按鈕）**：畫面變暗、游標變十字，底部出現說明條（框到底部時說明條會跳到上方）。
+  **按住左鍵拖曳**畫一個框，框外變暗、框角有對焦框，框的右下角即時顯示**花費與面積**（例：`3 Token · 2.6%`）。
+  框超過畫面 25% 時框變**紅色**、顯示「太大：36% ＞ 25%」，放開也不會擷取（不扣分）。
+  放開 → 扣面積花費，框裡**完整包住**任何有效熱區的元素就成功，否則再扣 5。擷取一次後自動離開模式。
+  拖不到 8px 算點一下（仍在模式中）。**右鍵、`Esc`、再按 `C`** 取消。
+  為什麼不用 Shift＋拖曳：Shift 在文字上是延伸選取，會和選文字衝突；用模式切換最清楚。
+- **成功**：快門閃光（全畫面淡白閃一下＋擷取範圍變白、四角對焦框往內收）、音效 `capture`＋`clue`、提示「擷取：線索名稱（-N Token）」。
+  推論板上會出現一張**照片卡**，照片就是擷取範圍的**截圖**（右鍵擷取＝元素四周多 10px；框選＝框的範圍；截圖時不會拍到遮罩與框）。
+  線索如果自己有 `image=` 或 `kind=file`，就用線索自己的卡片。
+- **失敗**：紅色閃一下、錯誤音、提示「框裡沒有可疑的東西（-N Token）」。
+- **可以擷取的範圍**：推論板、思考紀錄、窄版抽屜、標題卡、結束畫面打開時都不能擷取；檔案視窗打開時只能擷取檔案內容；元素被捲出畫面也不算。
+- 減少動態 `R`：沒有閃光（其他照常）；快轉 `F`：閃光縮短。
+
+---
+
 ## 動態（Motion）
 
 所有動畫時間都經過 `scripts/ui/motion.gd` 的 `Motion.t(秒數)`：
@@ -234,13 +266,14 @@ const SYSTEM_MONO := [...]
 | `clue` | 標記線索成功 | 兩個上行鈴聲（C5→G5） |
 | `success` | 推論成立、章節結束 | 三音上行琶音 |
 | `think` | IRIS 的思考泡泡出現（快轉時不播；同一串思考只響一次） | 一個很輕、偏高的玻璃音（G6），慢起音、微微下滑，約 0.4 秒 |
+| `capture` | 擷取成功（和 `clue` 一起） | 柔和的相機快門：兩下低通的「喀」聲（開／關），約 0.16 秒 |
 | `hum` | 一直循環的環境嗡鳴 | 55 Hz 雙音緩慢拍頻，4 秒無縫迴圈，音量極低 |
 | `tick0` `tick1` `tick2` | （遊戲不直接播放）單一鍵盤敲擊，只是合成 `iris_reply` 的材料 | 輕柔的低通雜訊＋圓潤低頻 |
 
 人類「正在輸入…」的過程**沒有聲音**；IRIS 回覆也沒有逐字的「答答答」。
 
 **密度限制**：同一個音效在最短間隔內（`sfx.gd` 的 `MIN_GAP`：`notify` 0.45 秒、`iris_reply` 0.5 秒、`click` 0.06 秒、
-`error`／`clue` 0.4 秒、`success` 0.5 秒、`think` 1.5 秒）再次觸發會被忽略，所以不會出現快速重複的聲音。
+`error`／`clue` 0.4 秒、`success` 0.5 秒、`think` 1.5 秒、`capture` 0.25 秒）再次觸發會被忽略，所以不會出現快速重複的聲音。
 
 ### 換成真實音檔
 
@@ -293,6 +326,7 @@ Godot 只要腳本定義了 `_process`，節點進入場景樹時就**自動開�
 | `scripts/autoload/sfx.gd`、`assets/sfx/` | 音效（程式合成，可用 `assets/sfx/<名字>.wav|ogg` 取代）、bus、靜音 |
 | `scripts/ui/avatar.gd` | 圓形頭像（`ghost` 灰階、標題列閃爍、狀態點） |
 | `scripts/ui/thought_box.gd`、`ai_avatar.gd` | IRIS 思考框（泡泡、紀錄、心情、換說話者）與 AI 的幾何頭像 |
+| `scripts/ui/capture_rules.gd`、`hotspots.gd`、`capture_layer.gd` | 擷取：常數與規則、熱區錨點的解析、擷取模式的畫面 |
 | `scripts/ui/file_doc.gd` | 檔案 front matter 與各類型的解析 |
 | `scripts/ui/file_view.gd`、`calendar_view.gd` | 各檔案類型的畫面 |
 
@@ -313,6 +347,10 @@ Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/board_t
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/board_drag_test.gd
 # IRIS 思考框：思考不進對話紀錄、同一串疊在一個泡泡、紀錄（H／頭像）、可標記、三種寬度的位置、減少動態、iris_mood（headless）
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/thought_box_test.gd
+# 擷取：@hotspot／@clue 選項解析、錨點語法、花費與上限、框選成功／失敗／太大、右鍵、條件、三種寬度的錨點位置、擷取模式、檔案／行事曆／表格／信件錨點（headless）
+Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/capture_test.gd
+# 擷取截圖（會開視窗）：capture_drag_1280x720 / 520x760（拖曳中＋花費）、capture_oversize（紅框）、capture_flash（快門）、capture_board_1280x720 / 520x760（照片卡）
+Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot_capture.gd
 # 思考框截圖（會開視窗）：iris_thoughts_1280x720 / 1100x700 / 520x760、iris_history_1280x720 / 520x760
 Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot_iris.gd
 # 狀態（presence）指令、陳立的狀態轉換、頭像不閃爍、IRIS 串流速度、音效檔取代（headless）
@@ -340,3 +378,5 @@ Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/board_screenshot.g
 - 4K／HiDPI 下推論板的版面。
 - **IRIS 思考框**：泡泡出現的動畫與 `think` 音效的感覺；窄版泡泡蓋住最新訊息 8 秒是否可以接受；10 秒後變淡的時機；
   在泡泡裡拖曳選取文字的手感（泡泡很窄）；思考很多時紀錄的捲動。
+- **擷取**：真實滑鼠拖曳框選的手感、十字游標；右鍵誤觸扣分是否太嚴（例如在訊息泡泡上隨手右鍵）；快門閃光與 `capture` 音效的感覺；
+  HiDPI（縮放 ≠ 1）時截圖範圍是否對準；陳立的標題列頭像會閃爍（ghost），截圖剛好拍到半透明的機率。

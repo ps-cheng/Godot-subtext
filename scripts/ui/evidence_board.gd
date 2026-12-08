@@ -230,6 +230,24 @@ func hyp_edges_rebuild() -> void:
 	canvas.hyp_edges = edges
 
 
+## Rebuilds a clue's card from its current data (e.g. the screenshot of a
+## capture arrived after the card was made). Keeps a hand-placed position.
+func replace_card(id: String) -> void:
+	if not cards.has(id):
+		return
+	var old: BoardCard = cards[id]
+	var pos := old.position
+	var moved := old.user_moved
+	cards.erase(id)
+	old.get_parent().remove_child(old)
+	old.queue_free()
+	_add_card(id, GameState.hypotheses.has(id))
+	if moved:
+		cards[id].position = pos
+		cards[id].user_moved = true
+	_queue_arrange()
+
+
 func _add_card(id: String, hyp: bool) -> void:
 	var d := BoardCards.hypothesis_data(id) if hyp else BoardCards.clue_data(id)
 	var c := BoardCards.create(d, _card_w)

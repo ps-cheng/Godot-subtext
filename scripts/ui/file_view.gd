@@ -4,6 +4,9 @@ extends RefCounted
 ## `mk` is a Callable(rich: Dictionary, variation: StringName, align := "left") -> RichTextLabel
 ## supplied by the main screen: it creates a selectable label that takes part in
 ## clue marking (spans, highlighting, right-click / E).
+## Capture anchors (CaptureRules.tag): the body text is "file.body" (lines =
+## paragraphs), email header values "file.field:<key>", table cells
+## "file.row:<n>" (n from 1); calendar events / day headers in CalendarView.
 
 static func build(doc: Dictionary, mk: Callable) -> Control:
 	match doc.type:
@@ -21,6 +24,7 @@ static func build(doc: Dictionary, mk: Callable) -> Control:
 static func _text(doc: Dictionary, mk: Callable) -> Control:
 	var l: RichTextLabel = mk.call(doc.body, UITheme.V_TEXT_MONO, "left")
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	CaptureRules.tag(l, "file.body")
 	return l
 
 
@@ -52,10 +56,12 @@ static func _email(doc: Dictionary, mk: Callable) -> Control:
 			g.add_child(k)
 			var val: RichTextLabel = mk.call(f.rich, UITheme.V_TEXT_SMALL if key != "subject" else &"", "left")
 			val.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			CaptureRules.tag(val, "file.field:" + key)
 			g.add_child(val)
 	v.add_child(head)
 	var body: RichTextLabel = mk.call(doc.body, &"", "left")
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	CaptureRules.tag(body, "file.body")
 	v.add_child(body)
 	return v
 
@@ -82,7 +88,8 @@ static func _table(doc: Dictionary, mk: Callable) -> Control:
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		hp.add_child(l)
 		g.add_child(hp)
-	for row in doc.rows:
+	for ri in doc.rows.size():
+		var row: Array = doc.rows[ri]
 		for i in n:
 			var cp := PanelContainer.new()
 			cp.theme_type_variation = UITheme.V_TABLE_CELL
@@ -90,5 +97,6 @@ static func _table(doc: Dictionary, mk: Callable) -> Control:
 			var c: RichTextLabel = mk.call(row[i], UITheme.V_TEXT_SMALL, doc.aligns[i])
 			c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			cp.add_child(c)
+			CaptureRules.tag(cp, "file.row:%d" % (ri + 1))
 			g.add_child(cp)
 	return g

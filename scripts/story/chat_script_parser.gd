@@ -9,10 +9,14 @@ var errors: Array[String] = []
 var defs := {
 	"vars": {},        # name -> expression string
 	"characters": {},  # id -> {id, name, role, perms:Array, opts:Dictionary}
-	"clues": {},       # id -> {id, name, desc}
+	"clues": {},       # id -> {id, name, desc, [kind, image, caption, snippet …]} (4th column options)
 	"hypotheses": {},  # id -> {id, requires:Array, name, desc}
 	"files": {},       # id -> {id, title, perm, path} (type is declared inside the file)
+	"hotspots": [],    # [{clue, anchors: Array, cond, line}] — capture targets (see CaptureRules)
 }
+
+## Card kinds a clue may declare with `kind=` (board/board_cards.gd KINDS minus "hypothesis").
+const CLUE_KINDS := ["text", "image", "file"]
 
 var _source := "<string>"
 var _re_clue := RegEx.new()
@@ -279,7 +283,29 @@ func _parse_def(ln: Dictionary) -> void:
 				opts = parse_options(String(cols[4]))
 			defs.characters[cols[0]] = {"id": cols[0], "name": _col(cols, 1, cols[0]), "role": _col(cols, 2, ""), "perms": perms, "opts": opts}
 		"clue":
-			defs.clues[cols[0]] = {"id": cols[0], "name": _col(cols, 1, cols[0]), "desc": _col(cols, 2, "")}
+			var d := {"id": cols[0], "name": _col(cols, 1, cols[0]), "desc": _col(cols, 2, "")}
+			# 4th column: card options, e.g. `kind=image, image=res://…, caption=…`
+			if cols.size() > 3 and String(cols[3]) != "":
+				var o := parse_options(String(cols[3]))
+				for k in o:
+					if not ["id", "name", "desc"].has(k):
+						d[k] = o[k] if not (o[k] is float) else str(o[k])
+				if d.has("kind") and not CLUE_KINDS.has(String(d.kind)):
+					_err(ln, "@clue %s：kind 必須是 %s，不是「%s」" % [cols[0], " / ".join(CLUE_KINDS), d.kind])
+			defs.clues[cols[0]] = d
+		"hotspot":
+			# @hotspot 線索id | 錨點[, 錨點…] | 條件（可省略）
+			if cols.size() < 2 or String(cols[0]) == "" or String(cols[1]) == "":
+				_err(ln, "@hotspot 格式：@hotspot 線索id | 錨點 | 條件（可省略）")
+				return
+			var anchors: Array = []
+			for a in String(cols[1]).split(",", false):
+				var an := String(a).strip_edges()
+				var pa := CaptureRules.parse_anchor(an)
+				if not pa.ok:
+					_err(ln, "@hotspot %s：%s" % [cols[0], pa.error])
+				anchors.append(an)
+			defs.hotspots.append({"clue": cols[0], "anchors": anchors, "cond": _col(cols, 2, ""), "line": ln.line})
 		"hypothesis":
 			var head: String = cols[0]
 			var eq := head.find("=")
@@ -316,6 +342,9 @@ func _validate(body: Array, labels: Dictionary) -> void:
 		for r in h.requires:
 			if not defs.clues.has(r) and not defs.hypotheses.has(r):
 				errors.append("%s: 推論 %s 需要未定義的線索 %s" % [_source, h.id, r])
+	for hs in defs.hotspots:
+		if not defs.clues.has(hs.clue):
+			errors.append("%s:%d: 熱區用到未定義的線索 %s" % [_source, hs.line, hs.clue])
 	_validate_block(body, labels)
 
 

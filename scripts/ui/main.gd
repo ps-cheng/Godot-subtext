@@ -1,6 +1,7 @@
 extends Control
 ## Main screen: sessions sidebar | chat | inspector (tokens, clues,
-## hypotheses, files) + the inference board overlay (Tab).
+## hypotheses, files) + the inference board overlay (Tab), the IRIS thought box
+## (bottom-left, H) and capture (擷取: right-click a hotspot / C + drag a box).
 ## Drives ChatRunner and renders what it requests.
 ## Responsive: see UITheme (breakpoints) and docs/UI說明.md.
 ## Motion: always through Motion.t(). Sound: through the Sfx autoload.
@@ -95,6 +96,10 @@ var _caret_body: RichTextLabel     # latest IRIS output; keeps a blinking caret
 var thought_box: ThoughtBox        # IRIS avatar + thought bubble + history (思考 lines)
 var _thought_spacer: Control       # reserves the avatar row at the bottom of the sidebar
 var _thought_burst := false        # the previous message was a thought (stack in one bubble)
+var capture: CaptureLayer          # capture mode (C) overlay + shutter flash
+var hotspots: Hotspots             # @hotspot -> on-screen rects (anchored to UI elements)
+var _capture_button: Button
+var _file_id := ""                 # id of the open file ("" = shown without an id)
 
 
 func _ready() -> void:
@@ -113,6 +118,7 @@ func _ready() -> void:
 	add_child(board)
 	move_child(board, toast.get_index())  # above the file viewer, below toast + game-over overlay
 	board.infer_requested.connect(_run_infer)
+	_build_capture()
 	runner.message_requested.connect(_on_message)
 	runner.choices_requested.connect(_on_choices)
 	runner.session_started.connect(_on_session_started)
@@ -328,8 +334,19 @@ func _input(event: InputEvent) -> void:
 			and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 		if overlay.visible:
 			return
+		capture.cancel()
 		_toggle_board()
 		get_viewport().set_input_as_handled()
+	# right-click = capture the hotspot under the cursor, unless it is on
+	# selected text (then the label marks the text, as before)
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		if capture.active:
+			return
+		var p: Vector2 = (make_input_local(event) as InputEventMouseButton).position
+		if _selection_at(p):
+			return
+		if capture_at(p):
+			get_viewport().set_input_as_handled()
 
 
 func _toggle_thoughts() -> void:
@@ -344,6 +361,7 @@ func _toggle_board() -> void:
 	if board.is_open():
 		board.close()
 		return
+	capture.cancel()
 	thought_box.close_history()
 	if file_viewer.visible:
 		_close_file()
@@ -368,6 +386,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_mark_selection()
 			KEY_H:
 				_toggle_thoughts()
+			KEY_C:
+				toggle_capture_mode()
 			KEY_F:
 				_fast = not _fast
 				_toast("快轉：%s" % ("開" if _fast else "關"))
@@ -381,7 +401,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				_refresh_header()
 				_toast(tr("TOAST_MOTION") % tr("UI_ON" if Prefs.reduce_motion else "UI_OFF"))
 			KEY_ESCAPE:
-				if thought_box.is_history_open():
+				if capture.active:
+					capture.cancel()
+				elif thought_box.is_history_open():
 					thought_box.close_history()
 				elif board.is_open():
 					board.close()
@@ -462,6 +484,7 @@ func _on_session_started(ch: Dictionary, time_text: String) -> void:
 	var av := Avatar.new()
 	av.setup(ch, 36)
 	av.presence = GameState.presence_of(String(ch.id)).state
+	CaptureRules.tag(av, "sidebar:%s" % ch.id, String(ch.name))
 	hb.add_child(av)
 	var tb := VBoxContainer.new()
 	tb.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -796,6 +819,7 @@ func _add_human(box: VBoxContainer, m: Dictionary) -> void:
 	v.add_child(body)
 	panel.add_child(v)
 	row.add_child(panel)
+	_tag_message(panel, m)
 	box.add_child(row)
 	_appear(row, Vector2(-16, 0), 0.26)
 	Sfx.notify()
@@ -841,6 +865,7 @@ func _add_iris(box: VBoxContainer, m: Dictionary) -> void:
 	v.add_child(line)
 	panel.add_child(v)
 	row.add_child(panel)
+	_tag_message(panel, m)
 	box.add_child(row)
 	_appear(row, Vector2(0, 8), 0.2)
 	_scroll_to_bottom()
@@ -893,6 +918,18 @@ func _clear_caret() -> void:
 		var plain: String = _caret_body.get_meta("plain", "")
 		_caret_body.text = _esc(plain)
 	_caret_body = null
+
+
+## Every message bubble is a capture surface; one written with {ref=name} is
+## also the anchor `msg:name` for @hotspot.
+func _tag_message(panel: Control, m: Dictionary) -> void:
+	var ref = m.get("attrs", {}).get("ref", "")
+	if ref is float:
+		ref = str(int(ref)) if ref == floorf(ref) else str(ref)
+	if String(ref) != "":
+		CaptureRules.tag(panel, "msg:%s" % ref, String(m.name))
+	else:
+		CaptureRules.tag_surface(panel)
 
 
 ## Internal monologue: not written into the chat log — it goes to the IRIS
@@ -1175,6 +1212,172 @@ static func _esc(s: String) -> String:
 	return s.replace("[", "[lb]")
 
 
+# ================================================================ capture (擷取)
+# Non-text clues: authored @hotspot targets anchored to UI elements (Hotspots).
+#   right-click an element      -> capture_at(): free on a hit, MISS_COST on a
+#                                  capturable element without an active hotspot
+#   C + drag a rectangle         -> capture_rect(): area cost, success iff the
+#                                  rect fully contains a hotspot's element
+# Numbers: CaptureRules. The card is an image card with a screenshot of the
+# captured region unless the clue defines its own image / file snippet.
+
+func _build_capture() -> void:
+	hotspots = Hotspots.new(self)
+	CaptureRules.tag(_header_avatar, "header.avatar")
+	CaptureRules.tag(header_status, "header.status")
+	CaptureRules.tag(header_name, "header.name")
+	CaptureRules.tag(header_clock, "header.clock")
+	CaptureRules.tag(file_holder, "file.root")
+	capture = CaptureLayer.new()
+	capture.name = "Capture"
+	add_child(capture)   # last child: above everything (overlays, toast)
+	capture.rect_chosen.connect(func(r): capture_rect(r))
+	_capture_button = Button.new()
+	_capture_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_capture_button.pressed.connect(toggle_capture_mode)
+	mark_button.get_parent().add_child(_capture_button)
+	mark_button.get_parent().move_child(_capture_button, mark_button.get_index() + 1)
+
+
+func toggle_capture_mode() -> void:
+	if capture.active:
+		capture.cancel()
+		return
+	if overlay.visible:
+		return
+	board.close()
+	thought_box.close_history()
+	if _drawer_open:
+		_set_drawer(false)
+	capture.begin()
+
+
+## Is there selected text under p? (then a right-click marks text, as before)
+func _selection_at(p: Vector2) -> bool:
+	for l in _markable:
+		if is_instance_valid(l) and l.get_selected_text() != "" and Hotspots.visible_rect(l).has_point(p):
+			return true
+	return false
+
+
+## Right-click capture at p. Returns true if the click was a capture attempt
+## (a hit, or a miss on a capturable element); false = nothing there.
+func capture_at(p: Vector2) -> bool:
+	if hotspots.scope() == "none":
+		return false
+	var hits := hotspots.at_point(p)
+	if hits.is_empty():
+		if not hotspots.surface_at(p):
+			return false
+		GameState.spend(CaptureRules.MISS_COST)
+		_toast(tr("TOAST_CAPTURE_POINT_MISS") % CaptureRules.MISS_COST, UITheme.WARN)
+		Sfx.error()
+		capture.flash(Rect2(p - Vector2(14, 14), Vector2(28, 28)), false)
+		return true
+	var vp := Rect2(Vector2.ZERO, get_viewport_rect().size)
+	_award([hits[0]], hits[0].rect.grow(CaptureRules.SHOT_PAD).intersection(vp), 0)
+	return true
+
+
+## Box capture of rect r (capture mode). Returns {result: ok|dup|miss|oversize|none, cost, ids}.
+func capture_rect(r: Rect2) -> Dictionary:
+	var vp := get_viewport_rect().size
+	r = r.abs()
+	if CaptureRules.is_oversize(r, vp):
+		_toast(tr("TOAST_CAPTURE_OVERSIZE") % int(round(CaptureRules.MAX_AREA * 100.0)), UITheme.WARN)
+		Sfx.error()
+		return {"result": "oversize", "cost": 0, "ids": []}
+	if hotspots.scope() == "none":
+		return {"result": "none", "cost": 0, "ids": []}
+	var cost := CaptureRules.cost(r, vp)
+	GameState.spend(cost)
+	var hits := hotspots.enclosed_by(r)
+	if hits.is_empty():
+		GameState.spend(CaptureRules.MISS_COST)
+		_toast(tr("TOAST_CAPTURE_MISS") % (cost + CaptureRules.MISS_COST), UITheme.WARN)
+		Sfx.error()
+		capture.flash(r, false)
+		return {"result": "miss", "cost": cost + CaptureRules.MISS_COST, "ids": []}
+	var ids: Array = []
+	for h in hits:
+		var id := String(h.hotspot.clue)
+		if not ids.has(id) and not GameState.clues.has(id):
+			ids.append(id)
+	_award(hits, r, cost)
+	return {"result": "ok" if ids.size() > 0 else "dup", "cost": cost, "ids": ids}
+
+
+## Gives the clues of `hits` (one card per clue): screenshot of `shot` (taken
+## before the flash), shutter flash + sound, toast. cost: tokens already paid.
+func _award(hits: Array, shot: Rect2, cost: int) -> void:
+	var todo: Array = []
+	for h in hits:
+		var id := String(h.hotspot.clue)
+		if GameState.clues.has(id) or todo.any(func(t): return t.id == id):
+			continue
+		todo.append({"id": id, "who": String(h.who)})
+	if todo.is_empty():
+		_toast(tr("TOAST_CAPTURE_DUP"))
+		return
+	var when: String = _live.get("clock", "")
+	# claim the clues now (a second click during the screenshot frame is a dup)
+	var names: Array = []
+	for t in todo:
+		var def: Dictionary = GameState.clue_def(t.id)
+		names.append(String(def.name))
+		var src := {"kind": "capture", "who": t.who if t.who != "" else String(_viewed.get("name", "")), "when": when}
+		if _wants_screenshot(def):
+			src["card"] = {"kind": "image", "image": null}
+		GameState.add_clue(t.id, src)
+	var tex: Texture2D = await _grab(shot)
+	for t in todo:
+		var src: Dictionary = GameState.clue_sources.get(t.id, {})
+		if src.has("card"):
+			src.card.image = tex
+			board.replace_card(t.id)
+	capture.flash(shot, true)
+	Sfx.capture()
+	Sfx.clue()
+	var msg := tr("TOAST_CAPTURE_OK") % "、".join(names)
+	if cost > 0:
+		msg += "（-%d Token）" % cost
+	_toast(msg, UITheme.ACCENT)
+	for l in _markable:
+		if is_instance_valid(l):
+			_render_text(l)
+
+
+## A captured clue becomes an image card with the screenshot, unless the clue
+## defines its own picture (`image=`) or another card kind (`kind=file`).
+static func _wants_screenshot(def: Dictionary) -> bool:
+	if def.has("image"):
+		return false
+	return String(def.get("kind", "text")) in ["text", "image"]
+
+
+## Screenshot of rect r (canvas coordinates), without the capture overlay.
+## null when there is no real renderer (headless tests).
+func _grab(r: Rect2) -> Texture2D:
+	if DisplayServer.get_name() == "headless" or not r.has_area():
+		return null
+	capture.shot_mode = true
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	capture.shot_mode = false
+	if img == null or img.is_empty():
+		return null
+	var k := Vector2(img.get_size()) / get_viewport_rect().size
+	var px := Rect2i(Rect2(r.position * k, r.size * k)).intersection(Rect2i(Vector2i.ZERO, img.get_size()))
+	if px.size.x < 2 or px.size.y < 2:
+		return null
+	var sub := img.get_region(px)
+	sub.convert(Image.FORMAT_RGB8)
+	if sub.get_width() > CaptureRules.SHOT_MAX_W:
+		sub.resize(CaptureRules.SHOT_MAX_W, maxi(1, int(sub.get_height() * float(CaptureRules.SHOT_MAX_W) / sub.get_width())), Image.INTERPOLATE_BILINEAR)
+	return ImageTexture.create_from_image(sub)
+
+
 # ================================================================ inspector
 
 func _refresh_inspector() -> void:
@@ -1193,6 +1396,8 @@ func _refresh_inspector() -> void:
 	clues_title.text = "%s　%d" % [tr("UI_CLUES"), GameState.clues.size()]
 	hyp_title.text = "%s　%d" % [tr("UI_HYPOTHESES"), GameState.hypotheses.size()]
 	board_button.text = tr("UI_BOARD")
+	if _capture_button != null:
+		_capture_button.text = tr("UI_CAPTURE_BTN")
 	board_toggle.text = tr("UI_BOARD_TITLE")
 	_rebuild_compact_list(clue_list, GameState.clues.keys(), func(id): return GameState.clue_def(id), "· ", UITheme.TEXT)
 	_rebuild_compact_list(hyp_list, GameState.hypotheses.keys(), func(id): return GameState.hypothesis_def(id), "◆ ", UITheme.ACCENT)
@@ -1283,12 +1488,14 @@ func _open_file(id: String, from_script: bool) -> void:
 	if not from_script and GameState.mark_file_opened(id):
 		_toast(tr("TOAST_FILE_COST") % GameState.FILE_OPEN_COST)
 	_file_from_script = from_script
-	show_file(f.title, fa.get_as_text())
+	show_file(f.title, fa.get_as_text(), id)
 	_refresh_inspector()
 
 
 ## Shows raw file text (with optional front matter) in the viewer.
-func show_file(title: String, raw: String) -> void:
+## file_id: for capture anchors `file:<id>…` / `calendar:<id>:…` ("" = any).
+func show_file(title: String, raw: String, file_id := "") -> void:
+	_file_id = file_id
 	var doc := FileDoc.parse(raw, _parser)
 	for e in doc.errors:
 		push_warning("%s：%s" % [title, e])
