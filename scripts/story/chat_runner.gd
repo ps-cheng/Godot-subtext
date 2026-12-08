@@ -1,0 +1,301 @@
+class_name ChatRunner
+extends Node
+## Executes a parsed .chat script.
+## Step machine: the runner emits a request, then stops until the UI calls
+## advance() (after showing a message / waiting) or choose(index).
+##
+## Public methods below the "script commands" line can be called from scripts
+## with `do ...` and used inside conditions (`[if has("x")]`).
+
+signal message_requested(msg: Dictionary)
+signal choices_requested(options: Array)
+signal wait_requested(seconds: float)
+signal session_started(character: Dictionary, time_text: String)
+signal session_ended
+signal file_open_requested(file_id: String)
+signal game_over_requested(text: String)
+signal chapter_end_requested(title: String, text: String)
+signal script_error(text: String)
+signal finished
+
+var data := {}
+var gs: Node  # the GameState autoload (looked up so tests can run with -s)
+var _stack: Array = []        # frames: {block: Array, i: int}
+var _pending_options: Array = []
+var _blocked := false         # a `do` command asked the UI to respond
+var _halted := false
+var _busy := false
+var _again := false
+
+
+func start(script_data: Dictionary, label := "", state: Node = null) -> void:
+	data = script_data
+	gs = state if state != null else get_node("/root/GameState")
+	_halted = false
+	_stack = [{"block": data.body, "i": 0}]
+	if label != "":
+		_jump(label)
+	_continue()
+
+
+## UI calls this when a message has been shown or a wait has elapsed.
+func advance() -> void:
+	_continue()
+
+
+func choose(index: int) -> void:
+	if index < 0 or index >= _pending_options.size():
+		return
+	var opt: Dictionary = _pending_options[index]
+	_pending_options = []
+	gs.spend(int(opt.cost))
+	_stack.append({"block": opt.body, "i": 0})
+	_continue()
+
+
+func is_halted() -> bool:
+	return _halted
+
+
+# ---------------------------------------------------------------- core loop
+
+func _continue() -> void:
+	if _busy:
+		_again = true  # called from a synchronous signal handler; resume after this pass
+		return
+	_busy = true
+	_again = true
+	while _again and not _halted:
+		_again = false
+		_run_until_blocked()
+	_busy = false
+
+
+func _run_until_blocked() -> void:
+	while not _halted:
+		var st = _next_statement()
+		if st == null:
+			_halted = true
+			finished.emit()
+			break
+		match st.type:
+			"label":
+				pass
+			"jump":
+				if st.target == "END":
+					_halted = true
+					finished.emit()
+				else:
+					_jump(st.target)
+			"set":
+				_exec_set(st)
+			"do":
+				_blocked = false
+				_eval(st.expr, st.line)
+				if _blocked or _halted:
+					break
+			"if":
+				var body = st["else"]
+				for br in st.branches:
+					if _truthy(_eval(br.cond, st.line)):
+						body = br.body
+						break
+				_stack.append({"block": body, "i": 0})
+			"msg":
+				message_requested.emit(_build_message(st))
+				break
+			"choice":
+				_offer_choices(st)
+				break
+
+
+func _next_statement():
+	while _stack.size() > 0:
+		var fr: Dictionary = _stack.back()
+		if fr.i < fr.block.size():
+			var st = fr.block[fr.i]
+			fr.i += 1
+			return st
+		_stack.pop_back()
+	return null
+
+
+func _jump(label: String) -> void:
+	if not data.labels.has(label):
+		_error("找不到標籤 ~ %s" % label)
+		_halted = true
+		return
+	_stack = [{"block": data.body, "i": int(data.labels[label]) + 1}]
+
+
+func _offer_choices(st: Dictionary) -> void:
+	var shown: Array = []
+	for o in st.options:
+		if o.cond == "" or _truthy(_eval(o.cond, o.line)):
+			shown.append(o)
+	if shown.is_empty():
+		_error("第 %d 行：沒有任何可選的選項" % st.line)
+		_halted = true
+		return
+	_pending_options = shown
+	var view: Array = []
+	for o in shown:
+		view.append({
+			"text": o.text,
+			"cost": o.cost,
+			"affordable": int(o.cost) <= gs.tokens(),
+			"unlocked_by_condition": o.cond != "",
+			"deduction": o.cond.contains("has("),
+			"perms": _perms_in(o.cond),
+		})
+	choices_requested.emit(view)
+
+
+## Permission names used in a condition, e.g. perm("finance") -> ["finance"].
+func _perms_in(cond: String) -> Array:
+	var out: Array = []
+	var re := RegEx.new()
+	re.compile("perm\\(\\s*\"([^\"]+)\"\\s*\\)")
+	for m in re.search_all(cond):
+		out.append(m.get_string(1))
+	return out
+
+
+func _build_message(st: Dictionary) -> Dictionary:
+	var speaker: String = st.speaker
+	var kind := "human"
+	var name := speaker
+	match speaker:
+		"AI", "ai", "IRIS":
+			kind = "ai"
+			name = "IRIS"
+		"系統", "sys", "system":
+			kind = "sys"
+		"思考", "think":
+			kind = "think"
+		_:
+			var ch := _find_character(speaker)
+			if not ch.is_empty():
+				name = ch.name
+				speaker = ch.id
+	var text: String = st.text
+	if kind == "ai" and text.begins_with("「") and text.ends_with("」"):
+		text = text.substr(1, text.length() - 2)  # choice labels quote speech; bubbles don't
+	return {"kind": kind, "speaker": speaker, "name": name, "text": text, "spans": st.spans, "attrs": st.attrs}
+
+
+func _find_character(s: String) -> Dictionary:
+	var chars: Dictionary = data.defs.characters
+	if chars.has(s):
+		return chars[s]
+	for c in chars.values():
+		if c.name == s:
+			return c
+	return {}
+
+
+# ---------------------------------------------------------------- expressions
+
+func _eval(expr_str: String, line: int) -> Variant:
+	var e := Expression.new()
+	var names := PackedStringArray(gs.vars.keys())
+	if e.parse(expr_str, names) != OK:
+		_error("第 %d 行：運算式錯誤「%s」：%s" % [line, expr_str, e.get_error_text()])
+		return null
+	var r = e.execute(gs.vars.values(), self, false)
+	if e.has_execute_failed():
+		_error("第 %d 行：執行失敗「%s」：%s" % [line, expr_str, e.get_error_text()])
+		return null
+	return r
+
+
+func _exec_set(st: Dictionary) -> void:
+	var v = _eval(st.expr, st.line)
+	if v == null:
+		return
+	var name: String = st.var
+	match st.op:
+		"=":
+			gs.set_var(name, v)
+		"+=":
+			gs.set_var(name, gs.get_var(name, 0) + v)
+		"-=":
+			gs.set_var(name, gs.get_var(name, 0) - v)
+
+
+static func _truthy(v: Variant) -> bool:
+	return v != null and bool(v)
+
+
+func _error(t: String) -> void:
+	var msg := "%s — %s" % [data.get("source", ""), t]
+	push_error(msg)
+	script_error.emit(msg)
+
+
+# ================================================================ script commands
+# Usable in `do ...` lines and conditions.
+
+## True if a clue, hypothesis or opened file with this id exists.
+func has(id: String) -> bool:
+	return gs.has_item(id)
+
+
+## True if the current session has this permission.
+func perm(p: String) -> bool:
+	return gs.has_perm(p)
+
+
+func get_v(name: String) -> Variant:
+	return gs.get_var(name)
+
+
+## Starts a new session with a character. Blocks until the UI calls advance().
+func session(char_id: String, time_text := "") -> void:
+	if not data.defs.characters.has(char_id):
+		_error("未定義的角色：%s" % char_id)
+	gs.begin_session(char_id)
+	_blocked = true
+	session_started.emit(gs.current_character, time_text)
+
+
+func end_session() -> void:
+	_blocked = true
+	session_ended.emit()
+
+
+func wait(seconds: float) -> void:
+	_blocked = true
+	wait_requested.emit(seconds)
+
+
+func give_clue(id: String) -> void:
+	gs.add_clue(id)
+
+
+func grant(p: String) -> void:
+	gs.grant(p)
+
+
+func revoke(p: String) -> void:
+	gs.revoke(p)
+
+
+## Opens a file in the viewer (the AI looks at it as part of a reply). No token cost.
+func open_file(id: String) -> void:
+	if not data.defs.files.has(id):
+		_error("未定義的檔案：%s" % id)
+		return
+	gs.opened_files[id] = true
+	_blocked = true
+	file_open_requested.emit(id)
+
+
+func game_over(text := "") -> void:
+	_halted = true
+	game_over_requested.emit(text)
+
+
+func chapter_end(title := "", text := "") -> void:
+	_halted = true
+	chapter_end_requested.emit(title, text)

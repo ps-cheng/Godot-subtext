@@ -1,0 +1,334 @@
+class_name ChatScriptParser
+extends RefCounted
+## Parses a .chat story script into a statement tree.
+## Format reference: docs/寫作指南.md
+
+const INDENT_SPACES := 4
+
+var errors: Array[String] = []
+var defs := {
+	"vars": {},        # name -> expression string
+	"characters": {},  # id -> {id, name, role, perms:Array}
+	"clues": {},       # id -> {id, name, desc}
+	"hypotheses": {},  # id -> {id, requires:Array, name, desc}
+	"files": {},       # id -> {id, title, perm, path}
+}
+
+var _source := "<string>"
+var _re_clue := RegEx.new()
+var _re_attrs := RegEx.new()
+var _re_cond := RegEx.new()
+var _re_set := RegEx.new()
+
+
+func _init() -> void:
+	_re_clue.compile("\\[clue=([\\w\\-]+)\\](.*?)\\[/clue\\]")
+	_re_attrs.compile("\\{([^{}]*)\\}\\s*$")
+	_re_cond.compile("\\[if\\s+(.+?)\\]\\s*$")
+	_re_set.compile("^(\\w+)\\s*(\\+=|-=|=)\\s*(.+)$")
+
+
+func parse_file(path: String) -> Dictionary:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		errors.append("無法開啟劇本：%s" % path)
+		return {}
+	return parse_text(f.get_as_text(), path)
+
+
+func parse_text(src: String, source_name := "<string>") -> Dictionary:
+	_source = source_name
+	var lines: Array = []
+	var raw := src.replace("\r\n", "\n").split("\n")
+	for i in raw.size():
+		var line: String = raw[i]
+		var stripped := line.strip_edges()
+		if stripped == "" or stripped.begins_with("#") or stripped.begins_with("//"):
+			continue
+		var indent := 0
+		var j := 0
+		while j < line.length():
+			if line[j] == "\t":
+				indent += 1
+				j += 1
+			elif line.substr(j, INDENT_SPACES) == "    ":
+				indent += 1
+				j += INDENT_SPACES
+			else:
+				break
+		lines.append({"indent": indent, "text": stripped, "line": i + 1})
+
+	var pos := [0]
+	var body := _parse_block(lines, pos, 0)
+	var labels := {}
+	for k in body.size():
+		if body[k].type == "label":
+			labels[body[k].name] = k
+	_validate(body, labels)
+	return {"body": body, "labels": labels, "defs": defs, "source": source_name}
+
+
+# ---------------------------------------------------------------- rich text
+
+## Strips [clue=id]..[/clue] markup. Returns {text, spans:[{id, from, to}]}.
+## Also turns a literal "\n" into a newline.
+func parse_rich(text: String) -> Dictionary:
+	text = text.replace("\\n", "\n")
+	var plain := ""
+	var spans: Array = []
+	var last := 0
+	for m in _re_clue.search_all(text):
+		plain += text.substr(last, m.get_start() - last)
+		var from := plain.length()
+		plain += m.get_string(2)
+		spans.append({"id": m.get_string(1), "from": from, "to": plain.length()})
+		last = m.get_end()
+	plain += text.substr(last)
+	return {"text": plain, "spans": spans}
+
+
+# ---------------------------------------------------------------- blocks
+
+func _parse_block(lines: Array, pos: Array, indent: int) -> Array:
+	var out: Array = []
+	while pos[0] < lines.size():
+		var ln: Dictionary = lines[pos[0]]
+		if ln.indent < indent:
+			break
+		if ln.indent > indent:
+			_err(ln, "多餘的縮排")
+			pos[0] += 1
+			continue
+		var t: String = ln.text
+
+		if t.begins_with("@"):
+			if indent != 0:
+				_err(ln, "@ 定義只能放在最外層")
+			_parse_def(ln)
+			pos[0] += 1
+		elif t.begins_with("~"):
+			if indent != 0:
+				_err(ln, "標籤 ~ 只能放在最外層")
+			out.append({"type": "label", "name": t.substr(1).strip_edges(), "line": ln.line})
+			pos[0] += 1
+		elif t.begins_with("=>"):
+			out.append({"type": "jump", "target": t.substr(2).strip_edges(), "line": ln.line})
+			pos[0] += 1
+		elif t.begins_with("- "):
+			var opts: Array = []
+			while pos[0] < lines.size() and lines[pos[0]].indent == indent and String(lines[pos[0]].text).begins_with("- "):
+				var oln: Dictionary = lines[pos[0]]
+				pos[0] += 1
+				var opt := _parse_option(oln)
+				var obody := _parse_block(lines, pos, indent + 1)
+				opt.body = _finish_option_body(opt, obody, oln.line)
+				opts.append(opt)
+			out.append({"type": "choice", "options": opts, "line": ln.line})
+		elif t.begins_with("if ") or t.begins_with("if("):
+			pos[0] += 1
+			var node := {"type": "if", "branches": [], "else": [], "line": ln.line}
+			node.branches.append({"cond": _strip_colon(t.substr(2)), "body": _parse_block(lines, pos, indent + 1)})
+			while pos[0] < lines.size() and lines[pos[0]].indent == indent:
+				var t2: String = lines[pos[0]].text
+				if t2.begins_with("elif "):
+					pos[0] += 1
+					node.branches.append({"cond": _strip_colon(t2.substr(4)), "body": _parse_block(lines, pos, indent + 1)})
+				elif t2 == "else" or t2 == "else:":
+					pos[0] += 1
+					node["else"] = _parse_block(lines, pos, indent + 1)
+				else:
+					break
+			out.append(node)
+		elif t.begins_with("set "):
+			var m := _re_set.search(t.substr(4).strip_edges())
+			if m == null:
+				_err(ln, "set 格式錯誤，應為：set 變數 += 數值")
+			else:
+				out.append({"type": "set", "var": m.get_string(1), "op": m.get_string(2), "expr": m.get_string(3).strip_edges(), "line": ln.line})
+			pos[0] += 1
+		elif t.begins_with("do "):
+			out.append({"type": "do", "expr": t.substr(3).strip_edges(), "line": ln.line})
+			pos[0] += 1
+		else:
+			var msg := _parse_message(ln)
+			if msg.is_empty():
+				_err(ln, "看不懂這一行（訊息需要「說話者: 內容」）")
+			else:
+				out.append(msg)
+			pos[0] += 1
+	return out
+
+
+func _parse_message(ln: Dictionary) -> Dictionary:
+	var t: String = ln.text
+	var a := t.find(":")
+	var b := t.find("：")
+	var c := a
+	if c < 0 or (b >= 0 and b < c):
+		c = b
+	if c <= 0:
+		return {}
+	var speaker := t.substr(0, c).strip_edges()
+	if speaker.contains(" ") or speaker.length() > 16:
+		return {}
+	var rest := t.substr(c + 1).strip_edges()
+	var attrs := {}
+	var am := _re_attrs.search(rest)
+	if am != null:
+		attrs = _parse_attrs(am.get_string(1), ln)
+		rest = rest.substr(0, am.get_start()).strip_edges()
+	var rich := parse_rich(rest)
+	return {"type": "msg", "speaker": speaker, "text": rich.text, "spans": rich.spans, "attrs": attrs, "line": ln.line}
+
+
+func _parse_option(ln: Dictionary) -> Dictionary:
+	var t: String = String(ln.text).substr(2).strip_edges()
+	var attrs := {}
+	var am := _re_attrs.search(t)
+	if am != null:
+		attrs = _parse_attrs(am.get_string(1), ln)
+		t = t.substr(0, am.get_start()).strip_edges()
+	var cond := ""
+	var cm := _re_cond.search(t)
+	if cm != null:
+		cond = cm.get_string(1).strip_edges()
+		t = t.substr(0, cm.get_start()).strip_edges()
+	# A condition may also be written first: - [if x] text
+	if t.begins_with("[if "):
+		var close := t.find("]")
+		if close > 0:
+			cond = t.substr(4, close - 4).strip_edges()
+			t = t.substr(close + 1).strip_edges()
+	return {"text": t, "cond": cond, "attrs": attrs, "line": ln.line}
+
+
+## The chosen option's text is spoken by the AI unless the body starts with an
+## AI line, or the option is marked {silent}.
+func _finish_option_body(opt: Dictionary, body: Array, line: int) -> Array:
+	var silent: bool = opt.attrs.has("silent")
+	var starts_with_ai: bool = body.size() > 0 and body[0].type == "msg" and _is_ai_speaker(body[0].speaker)
+	if not silent and not starts_with_ai:
+		var rich := parse_rich(opt.text)
+		body.push_front({"type": "msg", "speaker": "AI", "text": rich.text, "spans": [], "attrs": {}, "line": line})
+	if opt.attrs.has("cost"):
+		opt.cost = int(opt.attrs.cost)
+	else:
+		var chars := 0
+		for st in body:
+			if st.type == "msg" and _is_ai_speaker(st.speaker):
+				chars += String(st.text).length()
+		opt.cost = 0 if chars == 0 else 5 + int(ceil(chars / 4.0))
+	return body
+
+
+static func _is_ai_speaker(s: String) -> bool:
+	return s == "AI" or s == "ai" or s == "IRIS"
+
+
+func _parse_attrs(s: String, ln: Dictionary) -> Dictionary:
+	var d := {}
+	for part in s.split(",", false):
+		var p := part.strip_edges()
+		if p == "":
+			continue
+		var eq := p.find("=")
+		if eq < 0:
+			d[p] = true
+			continue
+		var k := p.substr(0, eq).strip_edges()
+		var v := p.substr(eq + 1).strip_edges()
+		if v.is_valid_float():
+			d[k] = v.to_float()
+		else:
+			d[k] = v.trim_prefix("\"").trim_suffix("\"")
+	return d
+
+
+# ---------------------------------------------------------------- definitions
+
+func _parse_def(ln: Dictionary) -> void:
+	var t: String = String(ln.text).substr(1)
+	var sp := t.find(" ")
+	if sp < 0:
+		_err(ln, "定義不完整")
+		return
+	var kind := t.substr(0, sp)
+	var rest := t.substr(sp + 1).strip_edges()
+	var cols: Array = []
+	for c in rest.split("|"):
+		cols.append(c.strip_edges())
+	match kind:
+		"var":
+			var eq := rest.find("=")
+			if eq < 0:
+				_err(ln, "@var 需要初始值：@var 名稱 = 數值")
+				return
+			defs.vars[rest.substr(0, eq).strip_edges()] = rest.substr(eq + 1).strip_edges()
+		"character":
+			var perms: Array = []
+			if cols.size() > 3:
+				for p in String(cols[3]).split(",", false):
+					perms.append(p.strip_edges())
+			defs.characters[cols[0]] = {"id": cols[0], "name": _col(cols, 1, cols[0]), "role": _col(cols, 2, ""), "perms": perms}
+		"clue":
+			defs.clues[cols[0]] = {"id": cols[0], "name": _col(cols, 1, cols[0]), "desc": _col(cols, 2, "")}
+		"hypothesis":
+			var head: String = cols[0]
+			var eq := head.find("=")
+			if eq < 0:
+				_err(ln, "@hypothesis 格式：@hypothesis id = 線索A + 線索B | 名稱 | 說明")
+				return
+			var hid := head.substr(0, eq).strip_edges()
+			var req: Array = []
+			for r in head.substr(eq + 1).split("+", false):
+				req.append(r.strip_edges())
+			req.sort()
+			defs.hypotheses[hid] = {"id": hid, "requires": req, "name": _col(cols, 1, hid), "desc": _col(cols, 2, "")}
+		"file":
+			defs.files[cols[0]] = {"id": cols[0], "title": _col(cols, 1, cols[0]), "perm": _col(cols, 2, ""), "path": _col(cols, 3, "")}
+		_:
+			_err(ln, "未知的定義：@%s" % kind)
+
+
+static func _col(cols: Array, i: int, fallback: String) -> String:
+	return cols[i] if cols.size() > i and String(cols[i]) != "" else fallback
+
+
+static func _strip_colon(s: String) -> String:
+	s = s.strip_edges()
+	if s.ends_with(":") or s.ends_with("："):
+		s = s.substr(0, s.length() - 1)
+	return s.strip_edges()
+
+
+# ---------------------------------------------------------------- validation
+
+func _validate(body: Array, labels: Dictionary) -> void:
+	for h in defs.hypotheses.values():
+		for r in h.requires:
+			if not defs.clues.has(r) and not defs.hypotheses.has(r):
+				errors.append("%s: 推論 %s 需要未定義的線索 %s" % [_source, h.id, r])
+	_validate_block(body, labels)
+
+
+func _validate_block(block: Array, labels: Dictionary) -> void:
+	for st in block:
+		match st.type:
+			"jump":
+				if st.target != "END" and not labels.has(st.target):
+					errors.append("%s:%d: 找不到標籤 ~ %s" % [_source, st.line, st.target])
+			"msg":
+				for sp in st.spans:
+					if not defs.clues.has(sp.id):
+						errors.append("%s:%d: 未定義的線索 %s" % [_source, st.line, sp.id])
+			"choice":
+				for o in st.options:
+					_validate_block(o.body, labels)
+			"if":
+				for br in st.branches:
+					_validate_block(br.body, labels)
+				_validate_block(st["else"], labels)
+
+
+func _err(ln: Dictionary, msg: String) -> void:
+	errors.append("%s:%d: %s" % [_source, ln.line, msg])

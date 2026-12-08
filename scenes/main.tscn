@@ -1,0 +1,274 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/story/chat_runner.gd" id="2_runner"]
+
+[node name="Main" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_main")
+
+[node name="Runner" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("2_runner")
+
+[node name="Bg" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.047, 0.055, 0.067, 1)
+
+[node name="Root" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 1
+
+[node name="Sidebar" type="PanelContainer" parent="Root"]
+custom_minimum_size = Vector2(210, 0)
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="Root/Sidebar"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Brand" type="Label" parent="Root/Sidebar/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "IRIS v2"
+
+[node name="SessionsTitle" type="Label" parent="Root/Sidebar/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "UI_SESSIONS"
+
+[node name="SessionList" type="VBoxContainer" parent="Root/Sidebar/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Spacer" type="Control" parent="Root/Sidebar/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="SpeedHint" type="Label" parent="Root/Sidebar/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "UI_SPEED"
+
+[node name="ChatPanel" type="PanelContainer" parent="Root"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="VBox" type="VBoxContainer" parent="Root/ChatPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="HeaderName" type="Label" parent="Root/ChatPanel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="HeaderMeta" type="Label" parent="Root/ChatPanel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="HSeparator" type="HSeparator" parent="Root/ChatPanel/VBox"]
+layout_mode = 2
+
+[node name="Scroll" type="ScrollContainer" parent="Root/ChatPanel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="LogRoot" type="VBoxContainer" parent="Root/ChatPanel/VBox/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="TypingLabel" type="Label" parent="Root/ChatPanel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="BackLiveButton" type="Button" parent="Root/ChatPanel/VBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "UI_BACK_LIVE"
+
+[node name="ChoiceBox" type="VBoxContainer" parent="Root/ChatPanel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Inspector" type="PanelContainer" parent="Root"]
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="Root/Inspector"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="TokenTitle" type="Label" parent="Root/Inspector/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="TokenBar" type="ProgressBar" parent="Root/Inspector/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 4)
+layout_mode = 2
+show_percentage = false
+
+[node name="PermTitle" type="Label" parent="Root/Inspector/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="PermLabel" type="Label" parent="Root/Inspector/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="HSeparator" type="HSeparator" parent="Root/Inspector/VBox"]
+layout_mode = 2
+
+[node name="CluesTitle" type="Label" parent="Root/Inspector/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="MarkButton" type="Button" parent="Root/Inspector/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "UI_MARK"
+
+[node name="ClueScroll" type="ScrollContainer" parent="Root/Inspector/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="ClueList" type="VBoxContainer" parent="Root/Inspector/VBox/ClueScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="InferButton" type="Button" parent="Root/Inspector/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "UI_INFER"
+
+[node name="HypTitle" type="Label" parent="Root/Inspector/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="HypList" type="VBoxContainer" parent="Root/Inspector/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="HSeparator2" type="HSeparator" parent="Root/Inspector/VBox"]
+layout_mode = 2
+
+[node name="FilesTitle" type="Label" parent="Root/Inspector/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="FileList" type="VBoxContainer" parent="Root/Inspector/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="FileViewer" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -320.0
+offset_top = -240.0
+offset_right = 320.0
+offset_bottom = 240.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="FileViewer"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="FileTitle" type="Label" parent="FileViewer/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="FileText" type="RichTextLabel" parent="FileViewer/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+bbcode_enabled = true
+selection_enabled = true
+deselect_on_focus_loss_enabled = false
+
+[node name="FileClose" type="Button" parent="FileViewer/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "UI_CLOSE"
+
+[node name="Toast" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -64.0
+offset_bottom = -36.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+horizontal_alignment = 1
+
+[node name="Overlay" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Center" type="CenterContainer" parent="Overlay"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="Overlay/Center"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="OverlayTitle" type="Label" parent="Overlay/Center/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_alignment = 1
+
+[node name="OverlayText" type="Label" parent="Overlay/Center/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="OverlayButton" type="Button" parent="Overlay/Center/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+text = "UI_RESTART"

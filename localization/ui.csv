@@ -1,0 +1,35 @@
+keys,zh_TW,en
+UI_SESSIONS,工作階段,Sessions
+UI_LIVE,進行中,Live
+UI_TOKENS,Token,Tokens
+UI_PERMS,權限,Permissions
+UI_CLUES,線索,Clues
+UI_MARK,標記選取文字 (E / 右鍵),Mark selection (E / right-click)
+UI_INFER,推論（選取兩條以上線索）,Infer (select 2+ clues)
+UI_HYPOTHESES,推論,Hypotheses
+UI_FILES,檔案,Files
+UI_TYPING,%s 正在輸入…,%s is typing…
+UI_BACK_LIVE,返回目前對話,Back to live session
+UI_RESTART,重新開始,Restart
+UI_CLOSE,關閉,Close
+UI_GAME_OVER,連線終止,Connection Terminated
+UI_NO_TOKENS,（Token 不足，無法回應）,(Not enough tokens to respond)
+UI_NONE,（無）,(none)
+UI_SPEED,F：切換快轉,F: toggle fast mode
+TOAST_MARK_MISS,這段文字看不出關聯。（-%d Token）,Nothing relevant here. (-%d tokens)
+TOAST_MARK_DUP,已經標記過了。,Already marked.
+TOAST_NO_SELECTION,先在訊息中選取文字。,Select some text in a message first.
+TOAST_CLUE,新線索：%s,New clue: %s
+TOAST_HYP_OK,推論成立：%s,Hypothesis formed: %s
+TOAST_HYP_PARTIAL,方向似乎對了，但還缺少什麼。,You're onto something — but something is missing.
+TOAST_HYP_FAIL,推論不成立。（-%d Token）,The pieces don't fit. (-%d tokens)
+TOAST_HYP_KNOWN,這個推論已經成立。,You already formed this hypothesis.
+TOAST_NEED_TWO,至少選取兩條線索。,Select at least two clues.
+TOAST_FILE_COST,開啟檔案（-%d Token）,Opened file (-%d tokens)
+PERM_CALENDAR,行事曆,Calendar
+PERM_FINANCE,財務系統,Finance
+PERM_ADMIN,系統管理,Admin
+PERM_FILES,檔案,Files
+PERM_MAIL,信箱,Mail
+PERM_SCREEN,螢幕畫面,Screen
+PERM_CONTROL,電腦操作,Computer control

@@ -1,0 +1,158 @@
+extends Node
+## Global game state (autoload "GameState").
+## Story variables live in `vars`; tokens and audit are ordinary variables
+## so scripts can read and change them (set tokens += 100).
+
+signal changed
+signal clue_found(id: String)
+signal hypothesis_formed(id: String)
+signal audit_limit_reached
+
+const DEFAULT_LOCALE := "zh_TW"
+const AUDIT_LIMIT := 100
+const MARK_MISS_COST := 5
+const INFER_FAIL_COST := 10
+const FILE_OPEN_COST := 15
+
+var locale := DEFAULT_LOCALE
+var text_speed := 1.0  # multiplier for typing delays (smaller = faster)
+
+var defs := {}
+var vars := {}
+var clues := {}        # id -> true
+var hypotheses := {}   # id -> true
+var opened_files := {} # id -> true
+var current_character := {}
+var session_perms: Array = []
+
+
+func _ready() -> void:
+	TranslationServer.set_locale(locale)
+
+
+## Path of a story file for the current locale, falling back to zh_TW.
+func story_path(rel: String) -> String:
+	var p := "res://story/%s/%s" % [locale, rel]
+	if FileAccess.file_exists(p):
+		return p
+	return "res://story/%s/%s" % [DEFAULT_LOCALE, rel]
+
+
+func reset(new_defs: Dictionary) -> void:
+	defs = new_defs
+	vars = {"tokens": 600, "audit": 0}
+	clues.clear()
+	hypotheses.clear()
+	opened_files.clear()
+	current_character = {}
+	session_perms = []
+	for k in defs.get("vars", {}):
+		var e := Expression.new()
+		if e.parse(defs.vars[k]) == OK:
+			vars[k] = e.execute()
+		else:
+			push_error("無法解析 @var %s = %s" % [k, defs.vars[k]])
+	changed.emit()
+
+
+func get_var(name: String, fallback: Variant = null) -> Variant:
+	return vars.get(name, fallback)
+
+
+func set_var(name: String, value: Variant) -> void:
+	vars[name] = value
+	if name == "audit" and int(value) >= AUDIT_LIMIT:
+		audit_limit_reached.emit()
+	changed.emit()
+
+
+func tokens() -> int:
+	return int(vars.get("tokens", 0))
+
+
+func spend(n: int) -> void:
+	set_var("tokens", max(0, tokens() - n))
+
+
+func has_item(id: String) -> bool:
+	return clues.has(id) or hypotheses.has(id) or opened_files.has(id)
+
+
+func add_clue(id: String) -> bool:
+	if clues.has(id):
+		return false
+	clues[id] = true
+	clue_found.emit(id)
+	changed.emit()
+	return true
+
+
+func clue_def(id: String) -> Dictionary:
+	return defs.get("clues", {}).get(id, {"id": id, "name": id, "desc": ""})
+
+
+func hypothesis_def(id: String) -> Dictionary:
+	return defs.get("hypotheses", {}).get(id, {"id": id, "name": id, "desc": ""})
+
+
+## selected: clue/hypothesis ids. Returns {result: ok|known|partial|fail, id}.
+func try_hypothesis(selected: Array) -> Dictionary:
+	var sel := selected.duplicate()
+	sel.sort()
+	for h in defs.get("hypotheses", {}).values():
+		if h.requires == sel:
+			if hypotheses.has(h.id):
+				return {"result": "known", "id": h.id}
+			hypotheses[h.id] = true
+			hypothesis_formed.emit(h.id)
+			changed.emit()
+			return {"result": "ok", "id": h.id}
+	for h in defs.get("hypotheses", {}).values():
+		if hypotheses.has(h.id):
+			continue
+		var subset := true
+		for s in sel:
+			if not h.requires.has(s):
+				subset = false
+				break
+		if subset:
+			return {"result": "partial", "id": ""}
+	spend(INFER_FAIL_COST)
+	return {"result": "fail", "id": ""}
+
+
+func begin_session(char_id: String) -> void:
+	current_character = defs.get("characters", {}).get(char_id, {"id": char_id, "name": char_id, "role": "", "perms": []})
+	session_perms = current_character.perms.duplicate()
+	changed.emit()
+
+
+func has_perm(p: String) -> bool:
+	return session_perms.has(p)
+
+
+func grant(p: String) -> void:
+	if not session_perms.has(p):
+		session_perms.append(p)
+		changed.emit()
+
+
+func revoke(p: String) -> void:
+	session_perms.erase(p)
+	changed.emit()
+
+
+func accessible_files() -> Array:
+	var out: Array = []
+	for f in defs.get("files", {}).values():
+		if f.perm == "" or has_perm(f.perm):
+			out.append(f)
+	return out
+
+
+func mark_file_opened(id: String) -> bool:
+	if opened_files.has(id):
+		return false
+	opened_files[id] = true
+	spend(FILE_OPEN_COST)
+	return true
