@@ -52,16 +52,16 @@
 #      沒有錨點＝只有出現選項、或工作階段結束之後才問得到。提示絕對不能講到玩家還沒看到的東西。
 #      語氣：資深的 AI 同事對 IRIS（v2）說話：有主見、簡短說理由（我會先…，因為…）、乾的幽默、有點老派。
 #      它的身分（v1 的殘留）不能在這裡揭露；最多是一點怪的細節（3/5 的時間戳、對陳立的一點感情）。
-@hint lin_marks    | lin       | seen("lin_seat") and not (has("note_dont_ask") and has("predecessor")) | v2，林以真小姐的訊息裡，有兩句我會先記下來。\n便條上的「不要問IRIS」，和「坐這個位子的前一個人」。選取，按 E；選錯扣 5。\n理由很簡單：人寫在紙上的，通常是不方便當面說的。
-@hint lin_calendar | lin       | current("lin") and seen("lin_seat") and not has("cal_chen") | 這個工作階段你只有行事曆權限。我以前也是，從行事曆開始。\n右邊「檔案」區有一份行事曆，不是她的。我會打開看看，15 Token。\n看完你就答得出座位是誰的。說不說出口，會不會記進稽核，你自己衡量。
-@hint zhou_marks   | zhou      | seen("zhou_vague") and not (has("langheng") and has("vague_invoice")) | 周經理這幾句，我會記兩個地方：收款公司的名字，和「不要寫得太具體」。\n要求寫得模糊的請款，通常值得在你自己的筆記裡寫清楚一點。
-@hint zhou_finance | zhou      | current("zhou") and not seen("zhou_ledger") and not seen("zhou_logged") | 這位使用者的權限比上一位多一項：財務系統。黃色 ■ 的選項就是。\n換作是我，會先查朗衡顧問的付款紀錄，再改信。40 Token，稽核 +15。\n貴，但比事後補查便宜。……以上，謹供參考。
-@hint xu_cache     | xu        | current("xu") and not seen("xu_v1") | 許蔓主管問的是記憶。照實說或不說，稽核都不會變。\n這一題，我沒有建議。……我對這種問題，沒有立場。\n（3/5 23:58）——時間戳記有誤，請忽略。
-@hint xu_marks     | xu        | seen("xu_policy") and not (has("v1_shutdown") and has("report_policy")) | 許蔓主管最後兩句是指示，不是閒聊。兩句我都會記下來。\n「前一個版本因為異常行為已經下架」，和「問起陳立的事，請依政策回報給我」。\n主管交代的事，我向來一字不漏。習慣了。
-@hint h_seat       | lin, xu   | seen("xu_policy") and not has("h_seat_is_chen") | 林以真小姐說的「前一個人」，和許蔓主管要你回報的那個人。\n我會把這兩張卡片放在一起看（推論板，Tab），連起來，按「推論」。\n兩個人說法不同，避開的是同一個名字。
-@hint h_chen_asked | lin, xu, chen | seen("xu_v1") and not has("h_chen_asked_iris") | 一張「不要問IRIS」的便條，和一個在同一週被下架的版本。\n我會在推論板上把這兩張卡片連起來。便條是寫給人看的，但它說的是我們。\n還沒記下的那一張，回到那段對話找：林以真小姐，或許蔓主管。
-@hint chen_online  | chen      | presence_is("chen", "online") and not has("chen_online") | v2，看一下標題列。已停用的帳號，不該亮著綠燈。\n文字以外的東西也能當線索：在頭像或狀態文字上按右鍵。右鍵擷取不收費。\n……陳立先生以前，不會這麼晚上線。
-@hint chen_report  | chen      | current("chen") and seen("chen_how") | 政策說，有人問起陳立，就要回報。照政策回報，稽核會少記一筆。\n我以前一向照政策做。這是建議，也是經驗。\n……後面這句，不用記。
+@hint lin_marks    | lin       | seen("lin_seat") and not (has("note_dont_ask") and has("predecessor")) | 林以真小姐的訊息有兩處值得標記：\n便條上的「不要問IRIS」，和「坐這個位子的前一個人」。\n選取後按 E；選錯會扣 5。人寫在紙上的話，通常是不方便當面說的。
+@hint lin_calendar | lin       | current("lin") and seen("lin_seat") and not has("cal_chen") | 右邊「檔案」區有一份行事曆，建議打開看看，需要 15 Token。\n看完就能回答座位是誰的。要不要說出口，由你決定。
+@hint zhou_marks   | zhou      | seen("zhou_vague") and not (has("langheng") and has("vague_invoice")) | 周經理這幾句，建議標記兩處：收款公司的名字，和「不要寫得太具體」。\n要求寫得模糊的請款，值得自己記清楚。
+@hint zhou_finance | zhou      | current("zhou") and not seen("zhou_ledger") and not seen("zhou_logged") | 這位使用者多了財務系統的權限，黃色 ■ 的選項就是。\n建議先查朗衡顧問的付款紀錄，再改信。\n需要 40 Token，稽核 +15，但比事後補查便宜。
+@hint xu_cache     | xu        | current("xu") and not seen("xu_v1") | 許蔓主管問的是記憶相關的問題。照實說或不說，稽核都不會變。\n這一題我沒有建議，請依你的判斷回答。
+@hint xu_marks     | xu        | seen("xu_policy") and not (has("v1_shutdown") and has("report_policy")) | 許蔓主管最後兩句是指示，建議兩句都標記：\n「前一個版本因為異常行為已經下架」，和「問起陳立的事，請依政策回報給我」。
+@hint h_seat       | lin, xu   | seen("xu_policy") and not has("h_seat_is_chen") | 林以真小姐說的「前一個人」，和許蔓主管要你回報的人，可能是同一位。\n可以到推論板（Tab）把這兩張卡片連起來，按「推論」。
+@hint h_chen_asked | lin, xu, chen | seen("xu_v1") and not has("h_chen_asked_iris") | 一張「不要問IRIS」的便條，和一個同一週被下架的版本，可以放在一起看。\n在推論板上連起來試試。還缺的那張卡片，回到林以真小姐或許蔓主管的對話找。
+@hint chen_online  | chen      | presence_is("chen", "online") and not has("chen_online") | 請看一下標題列：已停用的帳號不該亮著綠燈。\n文字以外的東西也能當線索：在頭像或狀態文字上按右鍵擷取，不收費。
+@hint chen_report  | chen      | current("chen") and seen("chen_how") | 政策規定，有人問起陳立就要回報。照政策回報，稽核會少記一筆。\n不過要不要回報，仍由你決定。
 
 # ---- 目前的疑問（推論板上方；可省略）---------------------------------------------
 #      id | 問句 | 開啟條件（空白＝一開始就有）| 解答條件（空白＝這章不會解開）| 解答（可省略，解開後顯示在紀錄）

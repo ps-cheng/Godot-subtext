@@ -1031,6 +1031,8 @@ func _group(box: VBoxContainer, m: Dictionary, is_ai: bool, stamp: String) -> Di
 	var head := HBoxContainer.new()
 	head.name = "Head"
 	head.add_theme_constant_override("separation", 8)
+	if is_ai:
+		head.alignment = BoxContainer.ALIGNMENT_END   # IRIS replies sit on the right
 	var name_l := Label.new()
 	name_l.theme_type_variation = UITheme.V_BUBBLE_NAME_AI if is_ai else UITheme.V_BUBBLE_NAME
 	name_l.text = m.name
@@ -1047,12 +1049,14 @@ func _group(box: VBoxContainer, m: Dictionary, is_ai: bool, stamp: String) -> Di
 
 
 ## A bubble row inside a group: [panel][time, if the minute changed].
-func _bubble_row(group: VBoxContainer, first: bool, stamp: String, row_variation: StringName, panel: PanelContainer) -> MarginContainer:
+func _bubble_row(group: VBoxContainer, first: bool, stamp: String, row_variation: StringName, panel: PanelContainer, right := false) -> MarginContainer:
 	var row := MarginContainer.new()
 	row.theme_type_variation = row_variation
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 8)
-	panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_END if right else Control.SIZE_SHRINK_BEGIN
+	if right:
+		hb.alignment = BoxContainer.ALIGNMENT_END
 	hb.add_child(panel)
 	var side: Label = null
 	if not first and stamp != "" and stamp != String(group.get_meta("stamp", "")):
@@ -1062,6 +1066,8 @@ func _bubble_row(group: VBoxContainer, first: bool, stamp: String, row_variation
 		side.text = stamp
 		side.size_flags_vertical = Control.SIZE_SHRINK_END
 		hb.add_child(side)
+		if right:
+			hb.move_child(side, 0)   # time sits on the outer (left) side of a right-aligned block
 		group.set_meta("stamp", stamp)
 	row.add_child(hb)
 	group.add_child(row)
@@ -1095,7 +1101,9 @@ func _refit_bubble(row_id: int, panel_id: int) -> void:
 	var avail := row.size.x - row.get_theme_constant("margin_left") - row.get_theme_constant("margin_right")
 	var hb := panel.get_parent() as HBoxContainer
 	if hb != null and hb.get_child_count() > 1:
-		avail -= (hb.get_child(1) as Control).get_combined_minimum_size().x + hb.get_theme_constant("separation")
+		for c in hb.get_children():
+			if c != panel:
+				avail -= (c as Control).get_combined_minimum_size().x + hb.get_theme_constant("separation")
 	panel.custom_minimum_size.x = clampf(float(panel.get_meta("natural_w", 0.0)), 0.0, maxf(avail, 48.0))
 
 
@@ -1144,7 +1152,7 @@ func _add_iris(box: VBoxContainer, m: Dictionary) -> void:
 	line.add_child(prompt)
 	line.add_child(body)
 	panel.add_child(line)
-	var row := _bubble_row(gr.group, gr.first, stamp, UITheme.V_ROW_AI, panel)
+	var row := _bubble_row(gr.group, gr.first, stamp, UITheme.V_ROW_AI, panel, true)
 	_tag_message(panel, m)
 	var sb := panel.get_theme_stylebox("panel")
 	var natural := _text_w(body, plain, "▌") + prompt.get_combined_minimum_size().x + 8.0 + sb.get_margin(SIDE_LEFT) + sb.get_margin(SIDE_RIGHT)

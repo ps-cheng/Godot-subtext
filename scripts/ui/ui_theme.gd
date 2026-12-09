@@ -532,9 +532,9 @@ static func build() -> Theme:
 ## Re-applies the layout-dependent theme constants (bubble row gutters).
 static func apply_layout(t: Theme, mode: int) -> void:
 	var g: int = metrics(mode).gutter
-	# IRIS output is a full-width console block (no side gutter)
-	t.set_constant("margin_left", V_ROW_AI, 0)
-	t.set_constant("margin_right", V_ROW_AI, g / 3)
+	# IRIS output is a content-width console block aligned to the right
+	t.set_constant("margin_left", V_ROW_AI, g)
+	t.set_constant("margin_right", V_ROW_AI, 0)
 	t.set_constant("margin_left", V_ROW_HUMAN, 0)
 	t.set_constant("margin_right", V_ROW_HUMAN, g)
 	# IRIS zone: game-dialogue sized thoughts
