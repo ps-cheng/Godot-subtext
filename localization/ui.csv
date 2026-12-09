@@ -57,7 +57,7 @@ UI_ON,開,on
 UI_OFF,關,off
 TOAST_SOUND,音效：%s,Sound: %s
 TOAST_MOTION,減少動態：%s,Reduce motion: %s
-UI_CANDIDATES,IRIS 候選輸出,IRIS candidate outputs
+UI_CANDIDATES,IRIS 候選輸出 · 尚未送出,IRIS candidate outputs · not sent yet
 UI_THOUGHTS_TIP,IRIS 思考紀錄（H）,IRIS thought log (H)
 UI_THOUGHTS_CAPTION,IRIS 思考 · %d,IRIS thoughts · %d
 UI_THOUGHT_HEAD,IRIS · 內部推理,IRIS · internal
@@ -97,3 +97,8 @@ UI_TOOL_CAPTURE,擷取,Capture
 UI_TOOL_BOARD,推論板,Board
 UI_PERM_NONE,無需權限,No permission needed
 UI_FILE_OPENED,✓ 已開啟（再次開啟免費）,✓ Opened (reopening is free)
+UI_CHOICE_COST,%d Token,%d tokens
+UI_CHOICE_UNLOCKED,由推論解鎖：%s,Unlocked by inference: %s
+UI_QUESTION_HEAD,目前的疑問,Open question
+TOAST_QUESTION_OPEN,新的疑問：%s,New question: %s
+TOAST_QUESTION_SOLVED,疑問解開：%s,Question answered: %s

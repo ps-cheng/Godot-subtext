@@ -119,8 +119,16 @@ static func place(sz: Vector2, anchor: Rect2, avoid: Array, taken: Array, vp: Re
 				r.position.x = h.end.x + GAP
 			else:
 				r.position.x = h.position.x - GAP - sz.x
+	# fallback: the first spot, clamped; `avoid` (the choices) stays a hard rule,
+	# only other popups may be overlapped
 	var fb := Rect2(tries[0][0], sz)
 	fb.position = fb.position.clamp(inner.position, (inner.end - sz).max(inner.position))
+	for a in avoid:
+		var ar: Rect2 = (a as Rect2).grow(2.0)
+		if ar.intersects(fb):
+			fb.position.y = ar.position.y - GAP - sz.y
+			if fb.position.y < inner.position.y:
+				fb.position.y = minf(ar.end.y + GAP, inner.end.y - sz.y)
 	return fb
 
 
@@ -138,10 +146,13 @@ func _animate(p: Control, r: Rect2) -> void:
 	tw.chain().tween_callback(_drop.bind(p))
 
 
-func _drop(p: Control) -> void:
-	_live = _live.filter(func(e): return e.node != p)
-	if is_instance_valid(p):
-		p.queue_free()
+func _drop(p) -> void:   # untyped: may be bound to a popup that clear_in() already freed
+	if not is_instance_valid(p):
+		_live = _live.filter(func(e): return is_instance_valid(e.node))
+		return
+	var id: int = p.get_instance_id()
+	_live = _live.filter(func(e): return is_instance_valid(e.node) and e.node.get_instance_id() != id)
+	p.queue_free()
 
 
 ## Live popups (tests): [{node, rect}].
@@ -153,6 +164,14 @@ func live() -> Array:
 func last_text() -> String:
 	var l := live()
 	return String(l.back().node.get_meta("text", "")) if l.size() > 0 else ""
+
+
+## Drops the popups that overlap r (new choices appeared under an older popup:
+## the choices are never covered).
+func clear_in(r: Rect2) -> void:
+	for e in _live.duplicate():
+		if (e.rect as Rect2).intersects(r):
+			_drop(e.node)
 
 
 func clear() -> void:

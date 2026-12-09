@@ -14,6 +14,13 @@ extends Control
 ## Cards are typed: BoardCards.create() picks the class from the data's `kind`
 ## (text, image, file, hypothesis — see scripts/ui/board/). Look and palette:
 ## BoardStyle (scripts/ui/board/board_style.gd).
+##
+## Current questions (目前的疑問, @question in the script): a strip under the
+## hint shows the open question(s) as narrative titles and the answered ones as
+## a short record (refresh_questions(); data in GameState.questions).
+## A successful inference puts the new conclusion and its source cards in focus
+## for FOCUS_TIME s (warm glow, the rest dims, a lamp pool on the cork).
+## Sounds (Sfx): a card set down = card_drop, a thread pinned = pin.
 
 signal infer_requested(ids: Array)
 signal closed
@@ -21,6 +28,8 @@ signal closed
 const CARD_H := BoardCard.BASE_H   # default height; some kinds are taller
 const MARGIN := 16.0
 const ZONE_HEAD := 30.0
+## Seconds a new conclusion + its sources stay in focus after a successful inference.
+const FOCUS_TIME := 2.4
 
 var canvas: BoardCanvas
 var cards: Dictionary = {}          # id -> BoardCard
@@ -40,6 +49,13 @@ var _card_w := 200.0
 var _narrow := false
 var _fade: Tween
 var _arrange_queued := false
+var _questions: VBoxContainer       # 目前的疑問 strip
+var _q_open: VBoxContainer
+var _q_done: Label
+## Ids in focus after a successful inference (conclusion first), [] = none.
+var focus_ids: Array = []
+var _focus_token := 0
+var _focus_tweens: Array = []
 
 
 func _ready() -> void:
@@ -85,6 +101,26 @@ func _build() -> void:
 	_hint.theme_type_variation = UITheme.V_META
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_hint)
+
+	# 目前的疑問: the open question(s) as narrative titles + the answered ones as a record
+	_questions = VBoxContainer.new()
+	_questions.name = "Questions"
+	_questions.add_theme_constant_override("separation", 2)
+	_questions.visible = false
+	var qcap := Label.new()
+	qcap.theme_type_variation = UITheme.V_QUESTION_TAG
+	qcap.text = tr("UI_QUESTION_HEAD")
+	_questions.add_child(qcap)
+	_q_open = VBoxContainer.new()
+	_q_open.add_theme_constant_override("separation", 2)
+	_questions.add_child(_q_open)
+	_q_done = Label.new()
+	_q_done.name = "Answered"
+	_q_done.theme_type_variation = UITheme.V_META
+	_q_done.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_q_done.max_lines_visible = 3
+	_questions.add_child(_q_done)
+	vb.add_child(_questions)
 
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -134,6 +170,7 @@ func open() -> void:
 	if visible:
 		return
 	refresh()
+	refresh_questions()
 	visible = true
 	_layout()
 	_retranslate()
@@ -347,6 +384,57 @@ func _on_card_moved(id: String, pos: Vector2) -> void:
 	var c: BoardCard = cards[id]
 	c.position = _clamp(pos, c)
 	c.user_moved = true
+	c.settle()           # set down with a little weight
+	_sfx("card_drop")
+
+
+## Sfx autoload looked up at runtime (this class also compiles inside -s tests).
+func _sfx(sound: String) -> void:
+	var s := get_node_or_null("/root/Sfx")
+	if s != null and s.has_method(sound):
+		s.call(sound)
+
+
+# ---------------------------------------------------------------- current questions (@question)
+
+## Rebuilds the 目前的疑問 strip from GameState.questions (open: narrative
+## titles, newest last; answered: one dim line, kept as a record).
+func refresh_questions() -> void:
+	if _questions == null:
+		return
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null:
+		return
+	for c in _q_open.get_children():
+		_q_open.remove_child(c)
+		c.queue_free()
+	var open_q: Array = gs.questions_in("open")
+	var done_q: Array = gs.questions_in("solved")
+	for q in open_q:
+		var l := Label.new()
+		l.theme_type_variation = UITheme.V_NARRATIVE
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.text = String(q.text)
+		l.set_meta("question", String(q.id))
+		_q_open.add_child(l)
+	var rec: Array = []
+	for q in done_q:
+		var t := "✓ " + String(q.text)
+		if String(q.get("answer", "")) != "":
+			t += "　— " + String(q.answer)
+		rec.append(t)
+	_q_done.text = "\n".join(rec)
+	_q_done.visible = not rec.is_empty()
+	_questions.visible = not open_q.is_empty() or not rec.is_empty()
+
+
+## Texts of the open questions shown on the board (tests).
+func question_texts() -> Array:
+	return _q_open.get_children().filter(func(c): return not c.is_queued_for_deletion()).map(func(l): return l.text)
+
+
+func answered_text() -> String:
+	return _q_done.text if _q_done.visible else ""
 
 
 # ---------------------------------------------------------------- draft (what the player is connecting)
@@ -360,6 +448,10 @@ func toggle_select(id: String) -> void:
 	else:
 		if draft_ids.size() > 0:
 			draft_edges.append([draft_ids.back(), id])
+			cards[id].thunk()
+			_sfx("pin")      # a thread pinned
+		else:
+			_sfx("click")
 		draft_ids.append(id)
 	_sync()
 
@@ -377,6 +469,7 @@ func connect_cards(a: String, b: String) -> void:
 			exists = true
 	if not exists:
 		draft_edges.append([a, b])
+		_sfx("pin")
 	_sync()
 
 
@@ -429,6 +522,11 @@ func show_result(r: Dictionary) -> void:
 			clear_draft()
 			if cards.has(hid):
 				_reveal(hid)
+				var ids: Array = [hid]
+				for s in _requires_of(hid):
+					if cards.has(s):
+						ids.append(s)
+				focus_on(ids)
 		"fail":
 			_flash_bad()
 		"partial", "known":
@@ -447,6 +545,78 @@ func _reveal(hid: String) -> void:
 	tw.tween_method(func(v): canvas.reveal[hid] = v, 0.0, 1.0, d)
 	tw.tween_property(c, "modulate:a", 1.0, d).set_delay(d * 0.5)
 	tw.chain().tween_callback(func(): canvas.reveal.erase(hid))
+
+
+func _requires_of(hid: String) -> Array:
+	var gs := get_node_or_null("/root/GameState")
+	return gs.hypothesis_def(hid).get("requires", []) if gs != null else []
+
+
+## Puts the cards `ids` in focus for `secs` (FOCUS_TIME): they glow, the rest
+## dims, the cork gets a lamp pool around them; the view scrolls to the first.
+func focus_on(ids: Array, secs := FOCUS_TIME) -> void:
+	end_focus()
+	focus_ids = ids.duplicate()
+	_focus_token += 1
+	var token := _focus_token
+	var d := Motion.t(0.25)
+	var spot := Rect2()
+	for id in cards:
+		var c: BoardCard = cards[id]
+		var on := focus_ids.has(id)
+		c.focus_state = 1 if on else -1
+		if on:
+			var r := Rect2(c.position, c.size)
+			spot = r if not spot.has_area() else spot.merge(r)
+		else:
+			_tint(c, BoardStyle.FOCUS_DIM, d)
+	canvas.spot = spot
+	canvas.queue_redraw()
+	if focus_ids.size() > 0 and cards.has(focus_ids[0]):
+		_scroll.ensure_control_visible.call_deferred(cards[focus_ids[0]])
+	if secs > 0.0 and is_inside_tree():
+		await get_tree().create_timer(secs * (Motion.FAST_SCALE if Motion.fast else 1.0)).timeout
+		if token == _focus_token:
+			end_focus()
+
+
+## Back to normal (no focus).
+func end_focus() -> void:
+	_focus_token += 1
+	for tw in _focus_tweens:
+		if tw != null and tw.is_valid():
+			tw.kill()
+	_focus_tweens.clear()
+	var d := Motion.t(0.35)
+	for c in cards.values():
+		if c.focus_state != 0:
+			c.focus_state = 0
+			_tint(c, Color.WHITE, d)
+	focus_ids = []
+	if canvas != null:
+		canvas.spot = Rect2()
+		canvas.queue_redraw()
+
+
+func is_focusing() -> bool:
+	return not focus_ids.is_empty()
+
+
+## Tints a card's RGB (keeps its alpha: a revealed card may still be fading in).
+func _tint(c: BoardCard, col: Color, d: float) -> void:
+	var target := Color(col.r, col.g, col.b, c.modulate.a)
+	if d <= 0.0 or not is_inside_tree():
+		c.modulate = target
+		return
+	var tw := create_tween()
+	tw.tween_method(_tint_step.bind(c.get_instance_id()), c.modulate, target, d)
+	_focus_tweens.append(tw)
+
+
+func _tint_step(v: Color, id: int) -> void:
+	var c := instance_from_id(id) as Control
+	if c != null and is_instance_valid(c):
+		c.modulate = Color(v.r, v.g, v.b, c.modulate.a)
 
 
 func _flash_bad() -> void:

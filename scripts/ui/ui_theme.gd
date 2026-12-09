@@ -19,6 +19,16 @@ const HUMAN_BUBBLE := Color("1d2128")
 const AI_BUBBLE := Color("10272b")
 const CLUE_BG := Color("6fd3e0", 0.22)
 const CLUE_FG := Color("bff3fa")
+## Text players compare (timestamps, sources, calendar times): brighter than
+## TEXT_DIM so it reads at FS_XS (contrast >= 4.5 : 1 on PANEL / BG).
+const STAMP := Color("98a1ac")
+
+# ---- lightness layers (same palette, only lighter / darker): the reading
+# surface is darkest, rails a step up, things you can operate float above.
+const SURFACE := BG                          # chat log (darkest)
+const RAISED := Color("1b2027")              # buttons / choices at rest
+const RAISED_HI := Color("222a33")           # ... hovered
+const TRAY := Color("151a20")                # the choice tray (lit locally while choices are up)
 
 ## Avatar fill colors, picked per character id (stable). A character can
 ## override with `color=#rrggbb` in @character options.
@@ -69,6 +79,21 @@ static func sans(weight := WEIGHT_REGULAR) -> Font:
 
 static func mono(weight := WEIGHT_REGULAR) -> Font:
 	return _make_font("mono", weight)
+
+
+## Narrative title font: the body sans (no new typeface), heavier and with
+## extra letter spacing (px per glyph) — chapter titles, the current question,
+## conclusions. See V_NARRATIVE / V_NARRATIVE_XL.
+static func narrative(weight := 800, spacing := 2) -> Font:
+	var key := "narr_%d_%d" % [weight, spacing]
+	if _font_cache.has(key):
+		return _font_cache[key]
+	# a copy of the weighted sans (same file, axes and fallbacks) + spacing; a
+	# FontVariation wrapping another one would lose the weight axis
+	var fv: FontVariation = (sans(weight) as FontVariation).duplicate()
+	fv.spacing_glyph = spacing
+	_font_cache[key] = fv
+	return fv
 
 
 static func _make_font(kind: String, weight: int) -> Font:
@@ -137,6 +162,8 @@ const BP_MEDIUM := 960
 const MIN_WINDOW := Vector2i(480, 520)
 ## Chat bubble max width, in CJK characters of body text (~ em).
 const BUBBLE_MAX_CHARS := 60
+## Fixed right-hand column of a choice for its cost (「11 Token」), px.
+const CHOICE_COST_W := 84
 
 
 static func layout_for(logical_width: float) -> int:
@@ -221,7 +248,16 @@ const V_THOUGHT := &"TextThought"     # RichTextLabel: a thought in the IRIS zon
 const V_THOUGHT_PREFIX := &"ThoughtPrefix"  # Label: the "›" before a thought in the IRIS zone
 const V_IDLE := &"IrisIdle"            # Label: IRIS zone idle quip (dim; size per layout)
 const V_LINK := &"TextLink"          # Button: small flat mono text link (IRIS zone 「紀錄」)
-const V_CANDIDATE := &"Candidate"      # Button: an IRIS candidate output (choice)
+const V_CANDIDATE := &"Candidate"      # Button: a choice = a draft decision (ChoiceButton)
+const V_CHOICE_COST := &"ChoiceCost"   # Label: 「11 Token」 in the choice's fixed right column
+const V_CHOICE_TAG := &"ChoiceTag"     # Label: 「由推論解鎖：…」 on top of a newly unlocked choice
+const V_CHOICE_HEAD := &"ChoiceHead"   # Label: the caption above the choices
+const V_CHOICE_TRAY := &"ChoiceTray"   # Panel: the lit tray behind the choices
+const V_SURFACE := &"Surface"          # PanelContainer: the chat column (darkest reading surface)
+const V_STAMP := &"Stamp"              # Label: timestamps / times players compare (XS mono, STAMP)
+const V_NARRATIVE := &"Narrative"      # Label: narrative title (current question, conclusions): L, heavy, spaced
+const V_NARRATIVE_XL := &"NarrativeXL" # Label: chapter title: XL, heavy, wide spacing
+const V_QUESTION_TAG := &"QuestionTag" # Label: 「目前的疑問」 caption (XS mono, spaced)
 # inspector (right panel / narrow drawer), see InspectorRows + ToolTile
 const V_INSP_HEAD := &"InspHead"       # Label: section header (S bold)
 const V_BADGE := &"Badge"              # PanelContainer: count pill next to a header
@@ -278,8 +314,8 @@ static func build() -> Theme:
 	t.set_stylebox("panel", "PanelContainer", box(PANEL, 0, Color(0, 0, 0, 0), 14))
 	t.set_stylebox("panel", "Panel", box(PANEL, 0))
 
-	t.set_stylebox("normal", "Button", box(PANEL_2, 4, LINE, 10))
-	t.set_stylebox("hover", "Button", box(Color("20262e"), 4, ACCENT_DIM, 10))
+	t.set_stylebox("normal", "Button", _raised(box(PANEL_2, 4, LINE, 10)))
+	t.set_stylebox("hover", "Button", _raised(box(Color("20262e"), 4, ACCENT_DIM, 10)))
 	t.set_stylebox("pressed", "Button", box(ACCENT_DIM, 4, ACCENT, 10))
 	t.set_stylebox("disabled", "Button", box(PANEL, 4, LINE, 10))
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
@@ -329,6 +365,17 @@ static func build() -> Theme:
 	_label_var(t, V_BUBBLE_NAME, FS_XS, TEXT_DIM)
 	_label_var(t, V_BUBBLE_NAME_AI, FS_XS, ACCENT, true)
 	_label_var(t, V_CHIP_LABEL, FS_XS, TEXT, true)
+	_label_var(t, V_STAMP, FS_XS, STAMP, true)
+	_label_var(t, V_QUESTION_TAG, FS_XS, Color(ACCENT, 0.85), true, WEIGHT_BOLD)
+	t.set_type_variation(V_NARRATIVE, "Label")
+	t.set_font("font", V_NARRATIVE, narrative(800, 2))
+	t.set_font_size("font_size", V_NARRATIVE, FS_L)
+	t.set_color("font_color", V_NARRATIVE, Color("e8ecf1"))
+	t.set_constant("line_spacing", V_NARRATIVE, 6)
+	t.set_type_variation(V_NARRATIVE_XL, "Label")
+	t.set_font("font", V_NARRATIVE_XL, narrative(800, 6))
+	t.set_font_size("font_size", V_NARRATIVE_XL, FS_XL)
+	t.set_color("font_color", V_NARRATIVE_XL, ACCENT)
 
 	# ---- panel variations
 	_panel_var(t, V_CHIP_PANEL, box(PANEL_2, 10, LINE, 8))
@@ -344,6 +391,7 @@ static func build() -> Theme:
 	_panel_var(t, V_CAL_HEAD, box(PANEL, 0, LINE, 4))
 	_panel_var(t, V_TABLE_HEAD, box(PANEL, 0, LINE, 8))
 	_panel_var(t, V_TABLE_CELL, box(Color(0, 0, 0, 0), 0, LINE, 8))
+	_panel_var(t, V_SURFACE, box(SURFACE, 0, Color(0, 0, 0, 0), 14))
 
 	# ---- IRIS console look: flat blocks, mono text, no rounded bubble
 	_panel_var(t, V_BLOCK_AI, _rule_box(Color(AI_BUBBLE, 0.55), ACCENT, 2, 12))
@@ -393,6 +441,7 @@ static func build() -> Theme:
 	_label_var(t, V_LIST_ITEM, FS_M, TEXT)
 	_label_var(t, V_HYP_MARK, FS_S, ACCENT, true)
 	_label_var(t, V_HYP_ITEM, FS_M, TEXT.lerp(ACCENT, 0.45))
+	t.set_font("font", V_HYP_ITEM, narrative(600, 1))   # conclusions read as narrative titles
 	_label_var(t, V_FILE_COST, FS_S, TEXT.lerp(TEXT_DIM, 0.3), true)
 	_label_var(t, V_EMPTY, FS_XS, Color(TEXT_DIM, 0.75))
 	_panel_var(t, V_HYP_ROW, _rule_box(Color(ACCENT, 0.06), ACCENT, 2, 9))
@@ -421,15 +470,36 @@ static func build() -> Theme:
 	t.set_stylebox("disabled", V_FILE_ROW, fr_n)
 	t.set_stylebox("focus", V_FILE_ROW, StyleBoxEmpty.new())
 
-	# ---- candidate outputs (choice buttons)
+	# ---- choices: draft decisions (ChoiceButton) — outlined, raised, sans;
+	# NOT the IRIS console look (mono + cyan left rule) of what was already sent
 	t.set_type_variation(V_CANDIDATE, "Button")
-	t.set_font("font", V_CANDIDATE, mono())
-	t.set_font_size("font_size", V_CANDIDATE, FS_S + 1)
-	t.set_stylebox("normal", V_CANDIDATE, _rule_box(PANEL, ACCENT_DIM, 3, 10))
-	t.set_stylebox("hover", V_CANDIDATE, _rule_box(Color(ACCENT_DIM, 0.45), ACCENT, 3, 10))
-	t.set_stylebox("pressed", V_CANDIDATE, _rule_box(ACCENT_DIM, ACCENT, 3, 10))
-	t.set_stylebox("disabled", V_CANDIDATE, _rule_box(BG, LINE, 3, 10))
-	t.set_stylebox("focus", V_CANDIDATE, StyleBoxEmpty.new())
+	t.set_font("font", V_CANDIDATE, sans())
+	t.set_font_size("font_size", V_CANDIDATE, FS_M)
+	t.set_color("font_color", V_CANDIDATE, TEXT)
+	t.set_color("font_hover_color", V_CANDIDATE, Color.WHITE)
+	t.set_color("font_pressed_color", V_CANDIDATE, Color.WHITE)
+	t.set_color("font_focus_color", V_CANDIDATE, Color.WHITE)
+	t.set_color("font_disabled_color", V_CANDIDATE, Color(TEXT_DIM, 0.8))
+	t.set_stylebox("normal", V_CANDIDATE, _choice_box(RAISED, Color("38414d"), true))
+	t.set_stylebox("hover", V_CANDIDATE, _choice_box(RAISED_HI, Color(ACCENT, 0.8), true))
+	t.set_stylebox("pressed", V_CANDIDATE, _choice_box(Color(ACCENT_DIM, 0.7), ACCENT, false))
+	t.set_stylebox("hover_pressed", V_CANDIDATE, _choice_box(Color(ACCENT_DIM, 0.7), ACCENT, false))
+	t.set_stylebox("disabled", V_CANDIDATE, _choice_box(Color(BG, 0.7), LINE, false))
+	var cfocus := _choice_box(Color(0, 0, 0, 0), Color(ACCENT, 0.55), false)
+	cfocus.draw_center = false
+	t.set_stylebox("focus", V_CANDIDATE, cfocus)
+	_label_var(t, V_CHOICE_COST, FS_S, STAMP, true)
+	_label_var(t, V_CHOICE_TAG, FS_XS, ACCENT, false, WEIGHT_BOLD)
+	_label_var(t, V_CHOICE_HEAD, FS_XS, STAMP, true)
+	t.set_type_variation(V_CHOICE_TRAY, "Panel")
+	var tray := box(TRAY, 8, Color(0, 0, 0, 0), 0)
+	tray.border_color = Color(ACCENT, 0.28)
+	tray.border_width_top = 1
+	tray.expand_margin_left = 8
+	tray.expand_margin_right = 8
+	tray.expand_margin_top = 8
+	tray.expand_margin_bottom = 4
+	t.set_stylebox("panel", V_CHOICE_TRAY, tray)
 
 	# ---- evidence board
 	_panel_var(t, V_BCARD, box(PANEL_2, 4, LINE, 8))
@@ -485,6 +555,31 @@ static func _rule_box(bg: Color, rule_color: Color, rule_w: int, pad: int) -> St
 	s.content_margin_right = pad
 	s.content_margin_top = pad * 0.6
 	s.content_margin_bottom = pad * 0.6
+	return s
+
+
+## Something you can operate floats a little: a soft shadow under it and a
+## faint light edge on top (lightness layers, no new colours).
+static func _raised(s: StyleBoxFlat) -> StyleBoxFlat:
+	s.shadow_color = Color(0, 0, 0, 0.35)
+	s.shadow_size = 3
+	s.shadow_offset = Vector2(0, 1)
+	return s
+
+
+## A choice: outlined + raised; content leaves the fixed cost column free.
+static func _choice_box(bg: Color, border: Color, lifted: bool) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(1)
+	s.set_corner_radius_all(6)
+	s.content_margin_left = 16
+	s.content_margin_right = CHOICE_COST_W + 6
+	s.content_margin_top = 8
+	s.content_margin_bottom = 8
+	if lifted:
+		_raised(s)
 	return s
 
 

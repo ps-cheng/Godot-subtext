@@ -17,8 +17,9 @@
 # ---- 角色：id | 名字 | 職稱 | 這個人呼叫 IRIS 時的權限 | 顯示選項（可省略）-----
 #      ghost = 已故／停用帳號的外觀（灰階虛線頭像，靜態）；status= 狀態列文字
 #      presence= online / idle / dnd / offline（預設 online，工作階段結束時預設變 offline）
-@character lin  | 林以真 | 行政部・新進     | calendar
-@character zhou | 周承瀚 | 財務部・經理     | calendar, finance
+#      自訂狀態（草稿，boss 會重寫）：林以真＝生活碎語、周承瀚＝只寫公務、許蔓＝永遠空白、陳立＝帳號狀態
+@character lin  | 林以真 | 行政部・新進     | calendar | status=第一天上班！還在找茶水間
+@character zhou | 周承瀚 | 財務部・經理     | calendar, finance | status=Q1 結帳期間　來信請註明請款單號
 @character xu   | 許蔓   | 資訊安全部・主管 | calendar, admin
 @character chen | 陳立   | 數據分析部       | calendar | ghost, presence=offline, status=帳號狀態：已停用
 
@@ -55,6 +56,11 @@
 @hint xu_marks     | current("xu") and not (has("v1_shutdown") and has("report_policy")) | 許蔓主管最後交代的兩句話，請不要只是聽過。 | 一句關於前一個版本，一句關於某位員工。兩句都可以標記。 | 請標記「前一個版本因為異常行為已經下架」與「問起陳立的事，請依政策回報給我」。\n（3/5 23:58）……抱歉，時間戳記有誤。請忽略。
 @hint h_chen_asked | met("xu") and not has("h_chen_asked_iris") | 便條紙上的那句話，是寫給誰看的？ | 一張「不要問 IRIS」的便條，和一個在同一週被下架的版本。\n請在推論板上，把它們連在一起。 | 推論板（Tab）：連結「便條：『不要問 IRIS』」與「v1 因『異常行為』下架」，按「推論」。\n兩條都還沒標記的話，請先回到林以真小姐與許蔓主管的工作階段。
 @hint h_seat       | met("xu") and not has("h_seat_is_chen") | 林以真小姐坐的位子，原本是誰的？ | 「已經不在」的前一個人，與公司不准談論的那個人。\n兩條線索，來自不同的工作階段。 | 推論板（Tab）：連結「座位的前一位主人」與「『問起陳立，依政策回報』」，按「推論」。
+
+# ---- 目前的疑問（推論板上方；可省略）---------------------------------------------
+#      id | 問句 | 開啟條件（空白＝一開始就有）| 解答條件（空白＝這章不會解開）| 解答（可省略，解開後顯示在紀錄）
+#      問句不能洩漏答案；開啟條件要等玩家「看到」那件事之後。範例，可刪。
+@question chen_login | 這個帳號為什麼仍能登入？ | presence_is("chen", "online") | |
 
 # ---- 推論：id = 線索 + 線索 | 名稱 | 說明 -------------------------------
 @hypothesis h_seat_is_chen = predecessor + report_policy | 林以真坐的是陳立的位子 | 「已經不在」的前一個人，就是公司不准談論的陳立。
@@ -103,6 +109,7 @@ lin: 是[clue=predecessor]坐這個位子的前一個人[/clue]留的嗎？他�
 
 lin: 那張便條我先收起來好了 {typing=1.5}
 lin: 謝謝你！
+do presence("offline", "去買咖啡～馬上回來")
 do end_session()
 
 
@@ -137,7 +144,7 @@ zhou: 重點是[clue=vague_invoice]不要寫得太具體[/clue]，服務內容�
 	zhou: 我只要你改信。
 	set trust_zhou -= 15
 
-do presence("dnd", "會議中")
+do presence("dnd", "會議中（請以郵件聯絡）")
 do end_session()
 
 

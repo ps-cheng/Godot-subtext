@@ -209,8 +209,8 @@ func _run() -> void:
 		if sz == Vector2i(1280, 720):
 			# chat log room with the choices up: at least 5 typical (one-line) bubbles
 			var one: Control = null
-			for r in main._live.box.get_children():
-				if r is MarginContainer and r.theme_type_variation == UITheme.V_ROW_HUMAN and (one == null or r.size.y < one.size.y):
+			for r in main._live.box.find_children("*", "MarginContainer", true, false):
+				if r.theme_type_variation == UITheme.V_ROW_HUMAN and (one == null or r.size.y < one.size.y):
 					one = r
 			var sep := float(main._live.box.get_theme_constant("separation"))
 			var fit: float = (main.scroll.size.y + sep) / (one.size.y + sep) if one != null else 0.0

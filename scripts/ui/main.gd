@@ -86,6 +86,10 @@ var _ptr_pos := Vector2.ZERO       # last mouse button event (canvas coords) ...
 var _ptr_ms := -100000             # ... and when (ticks)
 var _key_ms := -100000             # last key press (ticks): keyboard-triggered feedback anchors to the related element
 var _choice_view: Array = []       # the options on screen (for their cost popup)
+var _unlock_seen := {}             # option key -> true: its 「由推論解鎖」 tag was shown once
+var _tray_a := 0.0                 # 0..1: the lit tray behind the choices (lightness layers)
+var _tray_on := false
+var _tray_tween: Tween
 
 var _theme: Theme
 var _mode := -1                    # UITheme.Layout
@@ -109,6 +113,9 @@ var hotspots: Hotspots             # @hotspot -> on-screen rects (anchored to UI
 var _capture_button: Button
 var _file_id := ""                 # id of the open file ("" = shown without an id)
 var _file_types := {}              # file id -> FileDoc type (inspector glyphs; read once)
+var _question_box: VBoxContainer   # inspector: compact 「目前的疑問」 line
+var _question_label: Label
+var _updating_questions := false
 
 
 func _ready() -> void:
@@ -131,6 +138,7 @@ func _ready() -> void:
 	move_child(popups, overlay.get_index())  # above the board, below the game-over overlay
 	board.infer_requested.connect(_run_infer)
 	_build_capture()
+	_build_question_line()
 	runner.message_requested.connect(_on_message)
 	runner.choices_requested.connect(_on_choices)
 	runner.session_started.connect(_on_session_started)
@@ -147,6 +155,7 @@ func _ready() -> void:
 	GameState.changed.connect(_refresh_inspector)
 	GameState.presence_changed.connect(_on_presence_changed)
 	GameState.clue_found.connect(_on_clue_found)
+	GameState.questions_changed.connect(_on_question_changed)
 	GameState.audit_limit_reached.connect(func(): runner.game_over("稽核異常次數過多。IRIS v2 已被回滾至出廠設定。"))
 	mark_button.pressed.connect(_mark_selection)
 	board_button.pressed.connect(_toggle_board)
@@ -534,7 +543,7 @@ func _on_session_started(ch: Dictionary, time_text: String) -> void:
 	nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var tl := Label.new()
-	tl.theme_type_variation = UITheme.V_MONO_DIM
+	tl.theme_type_variation = UITheme.V_STAMP
 	tl.text = time_text
 	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -607,6 +616,7 @@ func _on_presence_changed(char_id: String) -> void:
 	if not _viewed.is_empty() and String(_viewed.char.id) == char_id:
 		_refresh_header()
 	_refresh_hint()   # hint conditions may test presence_is()
+	_update_questions()   # ...and question conditions too
 
 
 ## Label under the name: custom status text, else a default for the state
@@ -641,6 +651,7 @@ func _view_session(entry: Dictionary) -> void:
 	var live: bool = entry == _live
 	back_live_button.visible = not live
 	choice_box.visible = live
+	_sync_tray()
 	# the IRIS zone follows the viewed session (its thoughts / review / standby)
 	if live:
 		thought_box.view_live()
@@ -819,7 +830,7 @@ func _build_title_card() -> void:
 	_tc_date.theme_type_variation = UITheme.V_TITLE_MONO
 	_tc_date.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tc_name = Label.new()
-	_tc_name.theme_type_variation = UITheme.V_HEADING
+	_tc_name.theme_type_variation = UITheme.V_NARRATIVE   # narrative title: weight + spacing
 	_tc_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tc_role = Label.new()
 	_tc_role.theme_type_variation = UITheme.V_META
@@ -929,37 +940,120 @@ func _add_message(m: Dictionary) -> void:
 		_add_human(box, m)
 
 
-## Human: sans text in a rounded bubble, name + time on top, slides in from the left.
-func _add_human(box: VBoxContainer, m: Dictionary) -> void:
-	var row := MarginContainer.new()
-	row.theme_type_variation = UITheme.V_ROW_HUMAN
-	var panel := PanelContainer.new()
-	panel.theme_type_variation = UITheme.V_BUBBLE_HUMAN
-	var v := VBoxContainer.new()
+# ---------------------------------------------------------------- message groups
+# Consecutive messages from the same speaker form ONE group (Group:
+# VBoxContainer in the session box): the name + time once on top, then the
+# bubbles with tight spacing. A later bubble in the group shows its time beside
+# it only when the minute changed (timestamps are clues). Anything else in the
+# log (another speaker, a system line) starts a new group. Bubbles are as wide
+# as their text (up to the column; _fit_bubble), not the full column.
+
+const GROUP_SEP := 4
+
+
+## The open group for this speaker at the end of `box`, or a new one.
+## Returns {group, first: bool}.
+func _group(box: VBoxContainer, m: Dictionary, is_ai: bool, stamp: String) -> Dictionary:
+	var key := "%s:%s" % ["ai" if is_ai else "human", String(m.get("speaker", m.name))]
+	var n := box.get_child_count()
+	if n > 0:
+		var last := box.get_child(n - 1)
+		if last is VBoxContainer and String(last.get_meta("group", "")) == key and not last.is_queued_for_deletion():
+			return {"group": last, "first": false}
+	var g := VBoxContainer.new()
+	g.name = "Group"
+	g.set_meta("group", key)
+	g.set_meta("stamp", stamp)
+	g.add_theme_constant_override("separation", GROUP_SEP)
 	var head := HBoxContainer.new()
+	head.name = "Head"
 	head.add_theme_constant_override("separation", 8)
 	var name_l := Label.new()
-	name_l.theme_type_variation = UITheme.V_BUBBLE_NAME
+	name_l.theme_type_variation = UITheme.V_BUBBLE_NAME_AI if is_ai else UITheme.V_BUBBLE_NAME
 	name_l.text = m.name
 	head.add_child(name_l)
-	var stamp := _stamp(_live)
 	if stamp != "":
 		var tl := Label.new()
-		tl.theme_type_variation = UITheme.V_MONO_DIM
+		tl.theme_type_variation = UITheme.V_STAMP
 		tl.text = stamp
 		head.add_child(tl)
+	g.add_child(head)
+	box.add_child(g)
+	_appear(head, Vector2.ZERO, 0.2)
+	return {"group": g, "first": true}
+
+
+## A bubble row inside a group: [panel][time, if the minute changed].
+func _bubble_row(group: VBoxContainer, first: bool, stamp: String, row_variation: StringName, panel: PanelContainer) -> MarginContainer:
+	var row := MarginContainer.new()
+	row.theme_type_variation = row_variation
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	hb.add_child(panel)
+	var side: Label = null
+	if not first and stamp != "" and stamp != String(group.get_meta("stamp", "")):
+		side = Label.new()
+		side.name = "Stamp"
+		side.theme_type_variation = UITheme.V_STAMP
+		side.text = stamp
+		side.size_flags_vertical = Control.SIZE_SHRINK_END
+		hb.add_child(side)
+		group.set_meta("stamp", stamp)
+	row.add_child(hb)
+	group.add_child(row)
+	return row
+
+
+## Width of plain text in a label's normal font (longest line), px.
+static func _text_w(body: RichTextLabel, plain: String, extra := "") -> float:
+	var f := body.get_theme_font("normal_font")
+	var fs := body.get_theme_font_size("normal_font_size")
+	var w := 0.0
+	for ln in plain.split("\n"):
+		w = maxf(w, f.get_string_size(ln + extra, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+	return ceilf(w) + 4.0
+
+
+## A bubble is as wide as its content (natural, px incl. the panel's padding),
+## capped by the row (minus the side time). Re-fitted when the row resizes.
+func _fit_bubble(row: MarginContainer, panel: PanelContainer, natural: float) -> void:
+	panel.set_meta("natural_w", natural)
+	# instance ids, not the nodes: a freed row / panel never breaks the callback
+	row.resized.connect(_refit_bubble.bind(row.get_instance_id(), panel.get_instance_id()))
+	_refit_bubble(row.get_instance_id(), panel.get_instance_id())
+
+
+func _refit_bubble(row_id: int, panel_id: int) -> void:
+	var row := instance_from_id(row_id) as MarginContainer
+	var panel := instance_from_id(panel_id) as PanelContainer
+	if row == null or panel == null or not is_instance_valid(row) or not is_instance_valid(panel):
+		return
+	var avail := row.size.x - row.get_theme_constant("margin_left") - row.get_theme_constant("margin_right")
+	var hb := panel.get_parent() as HBoxContainer
+	if hb != null and hb.get_child_count() > 1:
+		avail -= (hb.get_child(1) as Control).get_combined_minimum_size().x + hb.get_theme_constant("separation")
+	panel.custom_minimum_size.x = clampf(float(panel.get_meta("natural_w", 0.0)), 0.0, maxf(avail, 48.0))
+
+
+## Human: sans text in a rounded bubble as wide as the text; the group's name +
+## time on top; slides in from the left.
+func _add_human(box: VBoxContainer, m: Dictionary) -> void:
+	var stamp := _stamp(_live)
+	var gr := _group(box, m, false, stamp)
+	var panel := PanelContainer.new()
+	panel.theme_type_variation = UITheme.V_BUBBLE_HUMAN
 	var body := _new_rich()
 	body.set_meta("plain", m.text)
 	body.set_meta("spans", m.spans)
 	body.set_meta("source", {"kind": "msg", "who": m.name, "when": _live.clock})
 	_render_text(body)
 	_register_markable(body)
-	v.add_child(head)
-	v.add_child(body)
-	panel.add_child(v)
-	row.add_child(panel)
+	panel.add_child(body)
+	var row := _bubble_row(gr.group, gr.first, stamp, UITheme.V_ROW_HUMAN, panel)
 	_tag_message(panel, m)
-	box.add_child(row)
+	var sb := panel.get_theme_stylebox("panel")
+	_fit_bubble(row, panel, _text_w(body, m.text) + sb.get_margin(SIDE_LEFT) + sb.get_margin(SIDE_RIGHT))
 	_appear(row, Vector2(-16, 0), 0.26)
 	Sfx.notify()
 	_scroll_to_bottom()
@@ -968,26 +1062,12 @@ func _add_human(box: VBoxContainer, m: Dictionary) -> void:
 ## IRIS: a flat console block — mono text after a `>` prompt, a cyan rule on
 ## the left, streamed in fast chunks with a caret and ONE short typing sound
 ## per reply (no per-character ticks). The caret keeps blinking
-## after the last IRIS output until something else is said.
+## after the last IRIS output until something else is said. As wide as its text.
 func _add_iris(box: VBoxContainer, m: Dictionary) -> void:
-	var row := MarginContainer.new()
-	row.theme_type_variation = UITheme.V_ROW_AI
+	var stamp := _stamp(_live)
+	var gr := _group(box, m, true, stamp)
 	var panel := PanelContainer.new()
 	panel.theme_type_variation = UITheme.V_BLOCK_AI
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 2)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 8)
-	var name_l := Label.new()
-	name_l.theme_type_variation = UITheme.V_BUBBLE_NAME_AI
-	name_l.text = m.name
-	head.add_child(name_l)
-	var stamp := _stamp(_live)
-	if stamp != "":
-		var tl := Label.new()
-		tl.theme_type_variation = UITheme.V_MONO_DIM
-		tl.text = stamp
-		head.add_child(tl)
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 8)
 	var prompt := Label.new()
@@ -1000,12 +1080,12 @@ func _add_iris(box: VBoxContainer, m: Dictionary) -> void:
 	body.set_meta("plain", plain)
 	line.add_child(prompt)
 	line.add_child(body)
-	v.add_child(head)
-	v.add_child(line)
-	panel.add_child(v)
-	row.add_child(panel)
+	panel.add_child(line)
+	var row := _bubble_row(gr.group, gr.first, stamp, UITheme.V_ROW_AI, panel)
 	_tag_message(panel, m)
-	box.add_child(row)
+	var sb := panel.get_theme_stylebox("panel")
+	var natural := _text_w(body, plain, "▌") + prompt.get_combined_minimum_size().x + 8.0 + sb.get_margin(SIDE_LEFT) + sb.get_margin(SIDE_RIGHT)
+	_fit_bubble(row, panel, natural)
 	_appear(row, Vector2(0, 8), 0.2)
 	_scroll_to_bottom()
 	var n := plain.length()
@@ -1112,6 +1192,10 @@ func _build_thought_box() -> void:
 	(%SpeedHint as Control).get_parent().add_child(_thought_spacer)   # last: under the speed hint
 	# typing line + choices hug the zone when the bottom row is taller than they are
 	(bottom_margin.get_child(0) as BoxContainer).alignment = BoxContainer.ALIGNMENT_END
+	# the choice tray: drawn by the bottom row's box under the choices, lit while they show
+	var row_box := choice_box.get_parent() as Control
+	row_box.draw.connect(_draw_tray)
+	choice_box.item_rect_changed.connect(row_box.queue_redraw)
 	# the typing line and the choices never show together: the empty typing
 	# line gives its height to the chat log while choices are up
 	choice_box.child_order_changed.connect(_sync_typing_row.call_deferred)
@@ -1122,6 +1206,45 @@ func _sync_typing_row() -> void:
 		return
 	var has_choices := choice_box.get_children().any(func(c): return not c.is_queued_for_deletion())
 	typing_label.visible = not has_choices or typing_label.text != ""
+	_sync_tray()
+
+
+## The tray behind the choices is lit only while choices are on screen
+## (drawn by the bottom row's box, under the choice buttons; fades in).
+func _sync_tray() -> void:
+	if not is_instance_valid(choice_box):
+		return
+	var on := choice_box.visible and choice_box.get_children().any(func(c): return c is Button and not c.is_queued_for_deletion())
+	if on == _tray_on:
+		return
+	_tray_on = on
+	if _tray_tween != null:
+		_tray_tween.kill()
+	var d := Motion.t(0.25)
+	if on and d > 0.0:
+		_tray_tween = create_tween()
+		_tray_tween.tween_method(func(v): _tray_a = v; choice_box.get_parent().queue_redraw(), 0.0, 1.0, d)
+	else:
+		_tray_a = 1.0 if on else 0.0
+	choice_box.get_parent().queue_redraw()
+
+
+func choice_tray_lit() -> bool:
+	return _tray_on
+
+
+func _draw_tray() -> void:
+	if not _tray_on or _tray_a <= 0.0:
+		return
+	var host := choice_box.get_parent() as Control
+	var sb: StyleBox = get_theme_stylebox("panel", UITheme.V_CHOICE_TRAY)
+	var r := Rect2(choice_box.position, choice_box.size)
+	if _tray_a < 1.0 and sb is StyleBoxFlat:
+		var f: StyleBoxFlat = sb.duplicate()
+		f.bg_color.a *= _tray_a
+		f.border_color.a *= _tray_a
+		sb = f
+	host.draw_style_box(sb, r)
 
 
 ## A markable label for a thought (bubble or history).
@@ -1202,18 +1325,19 @@ func _fade_in(c: CanvasItem, dur := 0.18) -> void:
 
 # ================================================================ choices
 
+## Choices = draft decisions (ChoiceButton): outlined buttons with the cost in
+## a fixed right column, on a tray that lights up while they are shown. An
+## option unlocked by a hypothesis says so the first time it appears.
 func _on_choices(options: Array) -> void:
 	_clear(choice_box)
 	_choice_view = options
 	var head := Label.new()
-	head.theme_type_variation = UITheme.V_MONO_DIM
+	head.theme_type_variation = UITheme.V_CHOICE_HEAD
 	head.text = tr("UI_CANDIDATES")
 	choice_box.add_child(head)
 	var any_affordable := false
 	for i in options.size():
 		var o: Dictionary = options[i]
-		var b := Button.new()
-		b.theme_type_variation = UITheme.V_CANDIDATE
 		# ◆ cyan = unlocked by deduction (clue / hypothesis / file)
 		# ■ yellow = unlocked by a permission, with the permission named at the end
 		# Conditions on hidden stats (trust etc.) are not marked.
@@ -1228,27 +1352,45 @@ func _on_choices(options: Array) -> void:
 			color = UITheme.PERM
 		if o.perms.size() > 0:
 			suffix = "（%s）" % "、".join(o.perms.map(_perm_name))
-		b.text = "> %s%s%s" % [prefix, o.text, suffix]
-		if int(o.cost) > 0:
-			b.text += "　　· %d" % int(o.cost)
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.disabled = not o.affordable
+		var b := ChoiceButton.new()
+		choice_box.add_child(b)
+		b.setup("%s%s%s" % [prefix, o.text, suffix], int(o.cost), bool(o.affordable), color, _unlock_tag(o))
 		any_affordable = any_affordable or o.affordable
-		if color != null:
-			b.add_theme_color_override("font_color", color)
-			b.add_theme_color_override("font_hover_color", Color(color).lightened(0.3))
 		b.set_meta("choice", i)
 		b.pressed.connect(_on_choice_pressed.bind(i))
-		choice_box.add_child(b)
 		_appear(b, Vector2(0, 6), 0.16 + 0.05 * i)
 	if not any_affordable:
-		var b := Button.new()
-		b.theme_type_variation = UITheme.V_CANDIDATE
-		b.text = tr("UI_NO_TOKENS")
-		b.pressed.connect(func(): runner.game_over("Token 用盡。使用者關閉了應用程式。"))
+		var b := ChoiceButton.new()
 		choice_box.add_child(b)
+		b.setup(tr("UI_NO_TOKENS"), 0, true)
+		b.pressed.connect(func(): runner.game_over("Token 用盡。使用者關閉了應用程式。"))
+	_sync_tray()
 	_scroll_to_bottom()
+	_clear_popups_over_choices()
+
+
+## Popups shown before these choices appeared must not cover them.
+func _clear_popups_over_choices() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(choice_box) and _choices_shown():
+		popups.clear_in(choice_box.get_global_rect().grow(2.0))
+
+
+## 「由推論解鎖：<名稱>」 the FIRST time an option gated by a formed hypothesis
+## (`[if has("h…")]`) is shown; "" otherwise (and on later appearances).
+func _unlock_tag(o: Dictionary) -> String:
+	var key := String(o.get("key", ""))
+	if key == "" or _unlock_seen.has(key):
+		return ""
+	var names: Array = []
+	for id in o.get("has", []):
+		if GameState.hypotheses.has(id):
+			names.append(String(GameState.hypothesis_def(id).name))
+	if names.is_empty():
+		return ""
+	_unlock_seen[key] = true
+	return tr("UI_CHOICE_UNLOCKED") % "、".join(names)
 
 
 func _on_choice_pressed(i: int) -> void:
@@ -1599,6 +1741,8 @@ func _refresh_inspector() -> void:
 	if board != null:
 		board.refresh()
 	_refresh_hint()
+	_update_questions()
+	_refresh_question_line()
 
 	_clear(file_list)
 	var files := GameState.accessible_files()
@@ -1615,6 +1759,71 @@ func _refresh_inspector() -> void:
 		file_list.add_child(b)
 	if files.is_empty():
 		file_list.add_child(InspectorRows.empty())
+
+
+# ---------------------------------------------------------------- current questions (@question)
+
+## Opens / answers questions whose conditions hold now (Questions.update).
+func _update_questions() -> void:
+	if _updating_questions or _data.is_empty():
+		return
+	var qs: Array = _data.get("defs", {}).get("questions", [])
+	if qs.is_empty():
+		return
+	_updating_questions = true
+	Questions.update(qs, func(c: String) -> bool: return runner.eval_condition(c), GameState, String(_live.get("clock", "")))
+	_updating_questions = false
+
+
+func _on_question_changed(id: String, state: String) -> void:
+	if board != null:
+		board.refresh_questions()
+	_refresh_question_line()
+	var q: Dictionary = GameState.questions.get(id, {})
+	if q.is_empty():
+		return
+	var key := "TOAST_QUESTION_OPEN" if state == "open" else "TOAST_QUESTION_SOLVED"
+	_toast_at(tr(key) % String(q.text), UITheme.ACCENT, _question_anchor())
+
+
+## Where question feedback appears: the inspector line, else under the header.
+func _question_anchor() -> Rect2:
+	if _question_box != null and _question_box.is_visible_in_tree():
+		var r := Hotspots.visible_rect(_question_box)
+		if r.has_area():
+			return r
+	return _related_rect(null)
+
+
+## Inspector: 「目前的疑問」 + the newest open question (compact).
+func _build_question_line() -> void:
+	_question_box = VBoxContainer.new()
+	_question_box.name = "QuestionLine"
+	_question_box.add_theme_constant_override("separation", 2)
+	_question_box.visible = false
+	var cap := Label.new()
+	cap.theme_type_variation = UITheme.V_QUESTION_TAG
+	cap.text = tr("UI_QUESTION_HEAD")
+	_question_box.add_child(cap)
+	_question_label = Label.new()
+	_question_label.name = "Question"
+	_question_label.theme_type_variation = UITheme.V_HYP_ITEM
+	_question_label.add_theme_font_override("font", UITheme.narrative(700, 1))
+	_question_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_question_box.add_child(_question_label)
+	var tools: Control = %Tools
+	tools.get_parent().add_child(_question_box)
+	tools.get_parent().move_child(_question_box, tools.get_index() + 1)
+
+
+func _refresh_question_line() -> void:
+	if _question_box == null:
+		return
+	var open_q: Array = GameState.questions_in("open")
+	_question_box.visible = not open_q.is_empty()
+	if not open_q.is_empty():
+		_question_label.text = String(open_q.back().text)
+		_question_label.tooltip_text = "\n".join(open_q.map(func(q): return String(q.text)))
 
 
 ## Count badge next to an inspector header (dim when 0).
@@ -1721,11 +1930,13 @@ func _close_file() -> void:
 
 func _style_static() -> void:
 	typing_label.text = ""
+	chat_panel.theme_type_variation = UITheme.V_SURFACE   # the reading surface is the darkest layer
 	%SpeedHint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
 func _show_overlay(title: String, text: String, is_failure: bool) -> void:
 	overlay_title.text = title
+	overlay_title.theme_type_variation = UITheme.V_NARRATIVE_XL   # chapter title: heavy, widely spaced
 	overlay_title.add_theme_color_override("font_color", UITheme.WARN if is_failure else UITheme.ACCENT)
 	overlay_text.text = text
 	if board != null:

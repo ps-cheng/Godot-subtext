@@ -156,7 +156,8 @@ class _TimeAxis extends Control:
 		var f := UITheme.mono()
 		for h in range(from_hour, to_hour + 1):
 			var y := (h - from_hour) * CalendarView.HOUR_H
-			draw_string(f, Vector2(2, y + 12), "%02d:00" % h, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.FS_XS - 2, UITheme.TEXT_DIM)
+			# FS_XS is the smallest size anywhere (was 2 px smaller: 11 px); STAMP: times are compared
+			draw_string(f, Vector2(2, y + UITheme.FS_XS + 1), "%02d:00" % h, HORIZONTAL_ALIGNMENT_LEFT, CalendarView.AXIS_W - 4, UITheme.FS_XS, UITheme.STAMP)
 
 
 class _DayColumn extends Control:
@@ -194,7 +195,7 @@ class _DayColumn extends Control:
 			var v := VBoxContainer.new()
 			v.add_theme_constant_override("separation", 0)
 			var time := Label.new()
-			time.theme_type_variation = UITheme.V_MONO_DIM
+			time.theme_type_variation = UITheme.V_STAMP
 			time.text = "%02d:%02d" % [e.start / 60, e.start % 60]
 			v.add_child(time)
 			v.add_child(rtl)

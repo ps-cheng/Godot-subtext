@@ -15,6 +15,7 @@ var draft_edges: Array = []      # [[id, id]] player is building (bright thread)
 var hyp_edges: Array = []        # [[clue_id, hyp_id]] permanent (deeper red)
 var reveal: Dictionary = {}      # hyp_id -> 0..1, thread draw-in animation
 var zone_labels: Array = []      # [[text, Vector2 baseline]]
+var spot := Rect2()              # cards in focus (EvidenceBoard.focus_on): a warm lamp pool under them
 var top: Control                 # pins + held thread + light falloff, above the cards
 var _link_from := ""
 var _mouse := Vector2.ZERO       # last pointer position (local), for the loose thread end
@@ -123,6 +124,9 @@ func _draw() -> void:
 	var lamp := Rect2(v.position + Vector2(v.size.x * 0.1, -v.size.y * 0.35), Vector2(v.size.x * 0.8, v.size.y * 1.1))
 	draw_texture_rect(BoardStyle.lamp_texture(), lamp, false, BoardStyle.LAMP)
 	draw_texture_rect(BoardStyle.vignette_texture(), v, false, BoardStyle.VIGNETTE)
+	if spot.has_area():
+		var g := spot.grow(maxf(spot.size.x, spot.size.y) * 0.35 + 40.0)
+		draw_texture_rect(BoardStyle.lamp_texture(), g, false, Color(BoardStyle.FOCUS, 0.16))
 	# a dark wooden frame edge
 	draw_rect(all, Color(0, 0, 0, 0.55), false, 3.0)
 	for z in zone_labels:

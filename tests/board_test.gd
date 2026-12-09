@@ -74,23 +74,48 @@ func _run() -> void:
 	var box: VBoxContainer = main._live.box
 	var human_ok := false
 	var stamp_re := RegEx.create_from_string("^\\d\\d:\\d\\d$")
-	for row in box.get_children():
-		if row is MarginContainer and row.theme_type_variation == UITheme.V_ROW_HUMAN:
-			var head: HBoxContainer = row.get_child(0).get_child(0).get_child(0)
-			human_ok = head.get_child_count() == 2 and stamp_re.search(head.get_child(1).text) != null
-	check(human_ok, "human bubble: name + HH:MM timestamp")
+	# messages come in groups (same speaker in a row): name + HH:MM once on top, then bubbles
+	var lin_group: VBoxContainer = null
+	for g in box.get_children():
+		if g is VBoxContainer and String(g.get_meta("group", "")).begins_with("human:"):
+			var head: HBoxContainer = g.get_child(0)
+			human_ok = head.get_child_count() == 2 and stamp_re.search(head.get_child(1).text) != null and g.get_child(1) is MarginContainer and g.get_child(1).theme_type_variation == UITheme.V_ROW_HUMAN
+			if String(g.get_meta("group")) == "human:lin":
+				lin_group = g
+	check(human_ok, "human message group: name + HH:MM timestamp on top, then the bubble rows")
+	check(lin_group != null and lin_group.get_child_count() >= 3, "consecutive messages of 林以真 share ONE group, the name is not repeated (%d rows)" % (lin_group.get_child_count() - 1 if lin_group else 0))
+	if lin_group != null:
+		var names := 0
+		for l in lin_group.find_children("*", "Label", true, false):
+			if l.text == "林以真":
+				names += 1
+		check(names == 1, "the name shows once per group (%d)" % names)
+		# bubble width follows the content: a short line is narrower than a long one
+		var widths: Array = []
+		for r in lin_group.get_children():
+			if r is MarginContainer:
+				var p: PanelContainer = r.get_child(0).get_child(0)
+				widths.append([p.size.x, float(p.get_meta("natural_w", 0.0)), r.size.x])
+		var short_ok := false
+		var cap_ok := true
+		for w in widths:
+			short_ok = short_ok or w[0] < w[2] * 0.75
+			cap_ok = cap_ok and w[0] <= w[2] + 0.5 and w[0] >= minf(w[1], w[2] - 80.0) - 1.0
+		check(short_ok and cap_ok, "bubble widths follow their text, capped by the column %s" % [widths])
 	check(main.theme.get_font("normal_font", UITheme.V_TEXT_IRIS) == UITheme.mono(), "IRIS text uses the mono font")
 	var t0: String = main._stamp(main._live)
 	await main._add_message({"kind": "ai", "speaker": "IRIS", "name": "IRIS", "text": "測試輸出。", "spans": [], "attrs": {}})
-	var iris_row: Control = box.get_child(box.get_child_count() - 1)
-	var panel: PanelContainer = iris_row.get_child(0)
+	var iris_group: Control = box.get_child(box.get_child_count() - 1)
+	var iris_row: Control = iris_group.get_child(iris_group.get_child_count() - 1)
+	var panel: PanelContainer = iris_row.get_child(0).get_child(0)
 	check(panel.theme_type_variation == UITheme.V_BLOCK_AI, "IRIS output is a flat console block (not a bubble)")
-	var line: HBoxContainer = panel.get_child(0).get_child(1)
+	var line: HBoxContainer = panel.get_child(0)
 	check(line.get_child(0).text == ">" and line.get_child(0).theme_type_variation == UITheme.V_IRIS_PREFIX, "IRIS output has a > prompt")
 	var body: RichTextLabel = line.get_child(1)
 	check(body.get_meta("plain") == "測試輸出。" and body.text.contains("測試輸出。"), "IRIS body text complete (fast mode: no typewriter)")
 	check(main._caret_body == body, "caret follows the latest IRIS output")
-	check(stamp_re.search(panel.get_child(0).get_child(0).get_child(1).text) != null, "IRIS timestamp is HH:MM")
+	var ihead: HBoxContainer = iris_group.get_child(0)
+	check(String(iris_group.get_meta("group", "")).begins_with("ai:") and stamp_re.search(ihead.get_child(ihead.get_child_count() - 1).text) != null, "IRIS group: IRIS + HH:MM on top")
 	var rows_before := box.get_child_count()
 	await main._add_message({"kind": "think", "speaker": "思考", "name": "思考", "text": "內心獨白", "spans": [], "attrs": {}})
 	check(box.get_child_count() == rows_before, "think line is NOT added to the chat log")

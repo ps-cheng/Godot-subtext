@@ -8,6 +8,9 @@ signal clue_found(id: String)
 signal hypothesis_formed(id: String)
 signal audit_limit_reached
 signal presence_changed(char_id: String)
+## A current question (@question) opened or was answered (not `changed`: the
+## inspector refresh evaluates the questions itself).
+signal questions_changed(id: String, state: String)
 
 const DEFAULT_LOCALE := "zh_TW"
 const AUDIT_LIMIT := 100
@@ -45,6 +48,10 @@ var session_open := false
 ## [{id, tier, cost, session (char id), when (clock text), tokens (after)}].
 var hint_tiers := {}
 var hint_log: Array = []
+## Current questions (目前的疑問, @question): id -> {id, text, answer, state:
+## "open" | "solved", order, opened (clock text), solved (clock text)}.
+## Answered ones stay (a record). See Questions.update().
+var questions := {}
 
 
 func _ready() -> void:
@@ -75,6 +82,7 @@ func reset(new_defs: Dictionary) -> void:
 	session_open = false
 	hint_tiers.clear()
 	hint_log.clear()
+	questions.clear()
 	for k in defs.get("vars", {}):
 		var e := Expression.new()
 		if e.parse(defs.vars[k]) == OK:
@@ -258,6 +266,33 @@ func hint_spent() -> int:
 	for e in hint_log:
 		n += int(e.cost)
 	return n
+
+
+## Opens a question (no-op if it is already open / answered).
+func open_question(q: Dictionary, when := "") -> bool:
+	var id := String(q.id)
+	if questions.has(id):
+		return false
+	questions[id] = {"id": id, "text": String(q.text), "answer": String(q.get("answer", "")), "state": "open", "order": questions.size(), "opened": when, "solved": ""}
+	questions_changed.emit(id, "open")
+	return true
+
+
+## Marks an open question answered; it stays as a record.
+func solve_question(id: String, when := "") -> bool:
+	if not questions.has(id) or questions[id].state == "solved":
+		return false
+	questions[id].state = "solved"
+	questions[id].solved = when
+	questions_changed.emit(id, "solved")
+	return true
+
+
+## Questions in a state ("open" / "solved"), in the order they opened.
+func questions_in(state: String) -> Array:
+	var out: Array = questions.values().filter(func(q): return q.state == state)
+	out.sort_custom(func(a, b): return int(a.order) < int(b.order))
+	return out
 
 
 func mark_file_opened(id: String) -> bool:

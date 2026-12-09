@@ -15,6 +15,7 @@ var defs := {
 	"hotspots": [],    # [{clue, anchors: Array, cond, line}] — capture targets (see CaptureRules)
 	"reviews": [],     # [{char, nth (0 = every session), text, spans, cond, line}] — IRIS zone, ended session viewed
 	"hints": [],       # [{id, cond, tiers: [[line, …], …] (1–3 tiers), line}] — the hint agent (HintAgent), file order = priority
+	"questions": [],   # [{id, text, open, solve, answer, line}] — 目前的疑問 on the board (Questions), file order
 }
 
 ## Most tiers a @hint may have (nudge → direction → answer). Costs: GameState.HINT_COSTS.
@@ -351,6 +352,16 @@ func _parse_def(ln: Dictionary) -> void:
 						lines.append(String(tl).strip_edges())
 				tiers.append(lines)
 			defs.hints.append({"id": cols[0], "cond": String(cols[1]), "tiers": tiers, "line": ln.line})
+		"question":
+			# @question id | 問句 | 開啟條件（空白＝一開始就有）| 解答條件（空白＝這章不會解開）| 解答（可省略）
+			if cols.size() < 2 or String(cols[0]) == "" or String(cols[1]) == "":
+				_err(ln, "@question 格式：@question id | 問句 | 開啟條件 | 解答條件 | 解答（可省略）")
+				return
+			for q in defs.questions:
+				if q.id == cols[0]:
+					_err(ln, "@question %s：id 重複" % cols[0])
+					return
+			defs.questions.append({"id": cols[0], "text": String(cols[1]), "open": _col(cols, 2, ""), "solve": _col(cols, 3, ""), "answer": _col(cols, 4, ""), "line": ln.line})
 		"hypothesis":
 			var head: String = cols[0]
 			var eq := head.find("=")

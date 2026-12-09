@@ -1200,7 +1200,7 @@ func _build_past() -> void:
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 6)
 			var cap := Label.new()
-			cap.theme_type_variation = UITheme.V_MONO_DIM
+			cap.theme_type_variation = UITheme.V_STAMP
 			cap.text = tr("UI_THOUGHT_LAST") % (String(last.stamp) if String(last.get("stamp", "")) != "" else "--:--")
 			cap.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 			row.add_child(cap)
@@ -1517,7 +1517,7 @@ func _rebuild_history() -> void:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		var st := Label.new()
-		st.theme_type_variation = UITheme.V_MONO_DIM
+		st.theme_type_variation = UITheme.V_STAMP
 		st.text = e.stamp if e.stamp != "" else "--:--"
 		st.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		row.add_child(st)

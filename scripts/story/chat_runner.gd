@@ -154,6 +154,8 @@ func _offer_choices(st: Dictionary) -> void:
 			"unlocked_by_condition": o.cond != "",
 			"deduction": o.cond.contains("has("),
 			"perms": _perms_in(o.cond),
+			"has": _has_in(o.cond),          # ids tested with has("…") (e.g. a hypothesis that unlocked it)
+			"key": "%s:%d" % [data.get("source", ""), int(o.line)],   # stable id of this option in the script
 		})
 	choices_requested.emit(view)
 
@@ -163,6 +165,16 @@ func _perms_in(cond: String) -> Array:
 	var out: Array = []
 	var re := RegEx.new()
 	re.compile("perm\\(\\s*\"([^\"]+)\"\\s*\\)")
+	for m in re.search_all(cond):
+		out.append(m.get_string(1))
+	return out
+
+
+## Ids tested in a condition with has("…"), e.g. has("h1") and has("x") -> ["h1", "x"].
+func _has_in(cond: String) -> Array:
+	var out: Array = []
+	var re := RegEx.new()
+	re.compile("(?<![\\w.])has\\(\\s*\"([^\"]+)\"\\s*\\)")
 	for m in re.search_all(cond):
 		out.append(m.get_string(1))
 	return out

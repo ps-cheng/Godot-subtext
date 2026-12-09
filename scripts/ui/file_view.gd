@@ -50,7 +50,7 @@ static func _email(doc: Dictionary, mk: Callable) -> Control:
 			if f.key != key:
 				continue
 			var k := Label.new()
-			k.theme_type_variation = UITheme.V_MONO_DIM
+			k.theme_type_variation = UITheme.V_STAMP
 			k.text = EMAIL_LABELS.get(key, key)
 			k.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 			g.add_child(k)

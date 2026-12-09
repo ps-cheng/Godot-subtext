@@ -137,7 +137,7 @@ func _run() -> void:
 			for j in range(i + 1, rects.size()):
 				overlap = overlap or (rects[i] as Rect2).intersects(rects[j])
 		check(rects.size() >= 4 and not overlap, "%s: %d live popups, none overlapping" % [tag, rects.size()])
-		check(rects.all(func(x): return not (x as Rect2).intersects(choices_r)), "%s: none covers the choices" % tag)
+		check(rects.all(func(x): return not (x as Rect2).intersects(choices_r)), "%s: none covers the choices %s vs %s" % [tag, rects, choices_r])
 		# -- they fade out
 		await create_timer(FeedbackPopups.LIFE + 0.4).timeout
 		check(main.popups.live().is_empty(), "%s: popups are gone after %.1f s" % [tag, FeedbackPopups.LIFE])

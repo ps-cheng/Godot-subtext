@@ -19,7 +19,7 @@ func _build(d: Dictionary) -> void:
 	add_child(v)
 	stamp_label = _add_stamp(v, String(d.get("who", "")), BoardStyle.INK_RED, true)
 	title_label = _ink_label(String(d.get("title", "")), &"", BoardStyle.INK)
-	title_label.add_theme_font_override("font", UITheme.sans(UITheme.WEIGHT_BOLD))
+	title_label.add_theme_font_override("font", UITheme.narrative(800, 1))   # a conclusion: narrative title
 	title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title_label.max_lines_visible = 3
 	title_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
