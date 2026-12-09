@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/ui/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/story/chat_runner.gd" id="2_runner"]
+[ext_resource type="Script" path="res://scripts/ui/tool_tile.gd" id="3_tool"]
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -104,15 +105,20 @@ size_flags_horizontal = 3
 size_flags_vertical = 4
 theme_override_constants/separation = 2
 
-[node name="HeaderName" type="Label" parent="Root/ChatPanel/VBox/Header/HBox/Info"]
+[node name="NameRow" type="HBoxContainer" parent="Root/ChatPanel/VBox/Header/HBox/Info"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="HeaderName" type="Label" parent="Root/ChatPanel/VBox/Header/HBox/Info/NameRow"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Heading"
-text_overrun_behavior = 3
 
-[node name="HeaderMeta" type="Label" parent="Root/ChatPanel/VBox/Header/HBox/Info"]
+[node name="HeaderMeta" type="Label" parent="Root/ChatPanel/VBox/Header/HBox/Info/NameRow"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 8
 theme_type_variation = &"Meta"
 text_overrun_behavior = 3
 
@@ -213,74 +219,187 @@ unique_name_in_owner = true
 layout_mode = 2
 horizontal_scroll_mode = 0
 
-[node name="VBox" type="VBoxContainer" parent="Root/Inspector/InspectorScroll"]
+[node name="Pad" type="MarginContainer" parent="Root/Inspector/InspectorScroll"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 6
 
-[node name="DrawerClose" type="Button" parent="Root/Inspector/InspectorScroll/VBox"]
+[node name="VBox" type="VBoxContainer" parent="Root/Inspector/InspectorScroll/Pad"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 18
+
+[node name="DrawerClose" type="Button" parent="Root/Inspector/InspectorScroll/Pad/VBox"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
+size_flags_horizontal = 8
 
-[node name="TokenTitle" type="Label" parent="Root/Inspector/InspectorScroll/VBox"]
+[node name="TokenBox" type="VBoxContainer" parent="Root/Inspector/InspectorScroll/Pad/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="TokenRow" type="HBoxContainer" parent="Root/Inspector/InspectorScroll/Pad/VBox/TokenBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="TokenTitle" type="Label" parent="Root/Inspector/InspectorScroll/Pad/VBox/TokenBox/TokenRow"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"MonoLabel"
+size_flags_horizontal = 3
+size_flags_vertical = 8
+theme_type_variation = &"InspHead"
 
-[node name="TokenBar" type="ProgressBar" parent="Root/Inspector/InspectorScroll/VBox"]
+[node name="TokenValue" type="Label" parent="Root/Inspector/InspectorScroll/Pad/VBox/TokenBox/TokenRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TokenValue"
+
+[node name="TokenMax" type="Label" parent="Root/Inspector/InspectorScroll/Pad/VBox/TokenBox/TokenRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 8
+theme_type_variation = &"MonoDim"
+
+[node name="TokenBar" type="ProgressBar" parent="Root/Inspector/InspectorScroll/Pad/VBox/TokenBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 4)
 layout_mode = 2
 show_percentage = false
 
-[node name="HSeparator" type="HSeparator" parent="Root/Inspector/InspectorScroll/VBox"]
-layout_mode = 2
-
-[node name="CluesTitle" type="Label" parent="Root/Inspector/InspectorScroll/VBox"]
+[node name="Tools" type="HBoxContainer" parent="Root/Inspector/InspectorScroll/Pad/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"Section"
+theme_override_constants/separation = 6
 
-[node name="MarkButton" type="Button" parent="Root/Inspector/InspectorScroll/VBox"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "UI_MARK"
-autowrap_mode = 3
-
-[node name="ClueList" type="VBoxContainer" parent="Root/Inspector/InspectorScroll/VBox"]
+[node name="MarkButton" type="Button" parent="Root/Inspector/InspectorScroll/Pad/VBox/Tools"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 4
+script = ExtResource("3_tool")
+glyph = "mark"
+key_hint = "E"
 
-[node name="HypTitle" type="Label" parent="Root/Inspector/InspectorScroll/VBox"]
+[node name="CaptureButton" type="Button" parent="Root/Inspector/InspectorScroll/Pad/VBox/Tools"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"Section"
+size_flags_horizontal = 3
+script = ExtResource("3_tool")
+glyph = "capture"
+key_hint = "C"
 
-[node name="HypList" type="VBoxContainer" parent="Root/Inspector/InspectorScroll/VBox"]
+[node name="BoardButton" type="Button" parent="Root/Inspector/InspectorScroll/Pad/VBox/Tools"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 4
+size_flags_horizontal = 3
+script = ExtResource("3_tool")
+glyph = "board"
+key_hint = "Tab"
 
-[node name="BoardButton" type="Button" parent="Root/Inspector/InspectorScroll/VBox"]
+[node name="ClueSection" type="VBoxContainer" parent="Root/Inspector/InspectorScroll/Pad/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 9
+
+[node name="ClueHead" type="HBoxContainer" parent="Root/Inspector/InspectorScroll/Pad/VBox/ClueSection"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CluesTitle" type="Label" parent="Root/Inspector/InspectorScroll/Pad/VBox/ClueSection/ClueHead"]
 unique_name_in_owner = true
 layout_mode = 2
-autowrap_mode = 3
+theme_type_variation = &"InspHead"
 
-[node name="HSeparator2" type="HSeparator" parent="Root/Inspector/InspectorScroll/VBox"]
+[node name="ClueBadge" type="PanelContainer" parent="Root/Inspector/InspectorScroll/Pad/VBox/ClueSection/ClueHead"]
 layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"Badge"
 
-[node name="FilesTitle" type="Label" parent="Root/Inspector/InspectorScroll/VBox"]
+[node name="CluesCount" type="Label" parent="Root/Inspector/InspectorScroll/Pad/VBox/ClueSection/ClueHead/ClueBadge"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"Section"
+theme_type_variation = &"BadgeLabel"
+text = "0"
 
-[node name="FileList" type="VBoxContainer" parent="Root/Inspector/InspectorScroll/VBox"]
+[node name="ClueRule" type="HSeparator" parent="Root/Inspector/InspectorScroll/Pad/VBox/ClueSection/ClueHead"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+
+[node name="ClueList" type="VBoxContainer" parent="Root/Inspector/InspectorScroll/Pad/VBox/ClueSection"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 4
+size_flags_horizontal = 3
+theme_override_constants/separation = 5
+
+[node name="HypSection" type="VBoxContainer" parent="Root/Inspector/InspectorScroll/Pad/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 9
+
+[node name="HypHead" type="HBoxContainer" parent="Root/Inspector/InspectorScroll/Pad/VBox/HypSection"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HypTitle" type="Label" parent="Root/Inspector/InspectorScroll/Pad/VBox/HypSection/HypHead"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InspHead"
+
+[node name="HypBadge" type="PanelContainer" parent="Root/Inspector/InspectorScroll/Pad/VBox/HypSection/HypHead"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"Badge"
+
+[node name="HypCount" type="Label" parent="Root/Inspector/InspectorScroll/Pad/VBox/HypSection/HypHead/HypBadge"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"BadgeLabel"
+text = "0"
+
+[node name="HypRule" type="HSeparator" parent="Root/Inspector/InspectorScroll/Pad/VBox/HypSection/HypHead"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+
+[node name="HypList" type="VBoxContainer" parent="Root/Inspector/InspectorScroll/Pad/VBox/HypSection"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="FileSection" type="VBoxContainer" parent="Root/Inspector/InspectorScroll/Pad/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 9
+
+[node name="FileHead" type="HBoxContainer" parent="Root/Inspector/InspectorScroll/Pad/VBox/FileSection"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="FilesTitle" type="Label" parent="Root/Inspector/InspectorScroll/Pad/VBox/FileSection/FileHead"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InspHead"
+
+[node name="FileBadge" type="PanelContainer" parent="Root/Inspector/InspectorScroll/Pad/VBox/FileSection/FileHead"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"Badge"
+
+[node name="FilesCount" type="Label" parent="Root/Inspector/InspectorScroll/Pad/VBox/FileSection/FileHead/FileBadge"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"BadgeLabel"
+text = "0"
+
+[node name="FileRule" type="HSeparator" parent="Root/Inspector/InspectorScroll/Pad/VBox/FileSection/FileHead"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+
+[node name="FileList" type="VBoxContainer" parent="Root/Inspector/InspectorScroll/Pad/VBox/FileSection"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
 
 [node name="FileScrim" type="ColorRect" parent="."]
 unique_name_in_owner = true

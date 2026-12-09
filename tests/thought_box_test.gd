@@ -133,9 +133,9 @@ func _run() -> void:
 		var zone := Rect2(0, zt, sz.x, sz.y - zt)
 		var frame: PackedVector2Array = g.frame
 		var pr := Rect2(tb.portrait.position, tb.portrait.size)
-		check(absf(zone.size.y - g.zone_h) < 1.0 and zone.size.y >= ThoughtBox.ZONE_MIN_H and zone.size.y >= sz.y * (0.17 if narrow else 0.24) and zone.size.y <= sz.y * 0.34, "%s: zone is full width, %.0f px tall (%.0f%%)" % [tag, zone.size.y, zone.size.y / sz.y * 100.0])
-		check(absf(pr.size.y - g.zone_h * ThoughtBox.PORTRAIT_RATIO) < 1.5 and pr.size.y >= ThoughtBox.PORTRAIT_MIN_H - 0.5, "%s: portrait = 1.5 x zone height (%.0f)" % [tag, pr.size.y])
-		check(pr.position.x < 20.0 and pr.end.y > sz.y - 12.0 and pr.position.y < zt - pr.size.y * 0.3, "%s: portrait bottom-left, protruding above the zone" % tag)
+		check(absf(zone.size.y - g.zone_h) < 1.0 and zone.size.y >= ThoughtBox.ZONE_MIN_H and zone.size.y >= sz.y * (0.14 if narrow else 0.165) and zone.size.y <= sz.y * 0.2, "%s: zone is full width, %.0f px tall (%.0f%%)" % [tag, zone.size.y, zone.size.y / sz.y * 100.0])
+		check(absf(pr.size.y - g.zone_h * ThoughtBox.PORTRAIT_RATIO) < 1.5 and pr.size.y >= ThoughtBox.PORTRAIT_MIN_H - 0.5, "%s: portrait = PORTRAIT_RATIO x zone height (%.0f)" % [tag, pr.size.y])
+		check(pr.position.x < 20.0 and pr.end.y > sz.y - 12.0 and pr.position.y < zt - pr.size.y * 0.18 and pr.position.y > zt - pr.size.y * 0.3, "%s: portrait bottom-left, protruding above the zone" % tag)
 		for c in [main.sidebar, main.chat_panel, main.inspector]:
 			if c.visible:
 				check(c.get_global_rect().end.y <= zt + 0.5, "%s: %s ends at the zone's top" % [tag, c.name])
@@ -159,6 +159,21 @@ func _run() -> void:
 			if row.visible:
 				shown += row.size.y
 		check(shown <= text_r.size.y + 1.0, "%s: shown lines fit the text area (%.0f <= %.0f)" % [tag, shown, text_r.size.y])
+		# clear space: zone top -> name plate, plate -> lines, lines -> window bottom
+		var pad_y: float = ThoughtBox.TEXT_PAD_Y_NARROW if narrow else ThoughtBox.TEXT_PAD_Y
+		var gap: float = ThoughtBox.PLATE_GAP_NARROW if narrow else ThoughtBox.PLATE_GAP
+		var head_r := Rect2(tb._head.position, tb._head.size)
+		check(head_r.position.y - zt >= pad_y - 0.5 and text_r.position.y - head_r.end.y >= gap - 0.5 and sz.y - text_r.end.y >= pad_y - 0.5,
+			"%s: zone text padding: top %.0f, plate->lines %.0f, bottom %.0f" % [tag, head_r.position.y - zt, text_r.position.y - head_r.end.y, sz.y - text_r.end.y])
+		if sz == Vector2i(1280, 720):
+			# chat log room with the choices up: at least 5 typical (one-line) bubbles
+			var one: Control = null
+			for r in main._live.box.get_children():
+				if r is MarginContainer and r.theme_type_variation == UITheme.V_ROW_HUMAN and (one == null or r.size.y < one.size.y):
+					one = r
+			var sep := float(main._live.box.get_theme_constant("separation"))
+			var fit: float = (main.scroll.size.y + sep) / (one.size.y + sep) if one != null else 0.0
+			check(fit >= 5.0, "1280x720: chat log fits %.1f one-line bubbles with choices shown (log %.0f px, bubble %.0f px)" % [fit, main.scroll.size.y, one.size.y if one != null else 0.0])
 		main.toggle_capture_mode()
 		await _frames(2)
 		var hint := Rect2(main.capture._hint.position, main.capture._hint.size)

@@ -69,6 +69,7 @@ func _run() -> void:
 		root.size = s
 		await _frames(8)
 		await _replay(burst)
+		await main._scroll_to_bottom()   # the log as a player sees it: latest messages
 		await _shot("iris_thought")
 		tb.open_history()
 		await _shot("iris_history")

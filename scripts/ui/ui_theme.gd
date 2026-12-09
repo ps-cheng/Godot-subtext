@@ -114,13 +114,15 @@ static func _system_font(names: Array) -> SystemFont:
 # ---------------------------------------------------------------- font-size scale
 # Use these tokens everywhere instead of literal sizes.
 
-const FS_XS := 12   # captions, timestamps, section labels
-const FS_S := 13    # secondary text, chips, thinking lines
-const FS_M := 15    # body (default)
-const FS_L := 20    # card titles, brand
+const FS_XS := 13   # captions, timestamps, section labels, badges
+const FS_S := 14    # secondary text, chips, inspector headers, history
+const FS_M := 16    # body (default): chat, inspector lists, file rows
+const FS_L := 20    # card titles, brand, token meter
 const FS_XL := 28   # screen titles, overlays
-## Thought text in the IRIS zone, per Layout (WIDE, MEDIUM, NARROW); idle quips are 3 smaller.
-const THOUGHT_FS := [21, 19, 15]
+## Thought text in the IRIS zone, per Layout (WIDE, MEDIUM, NARROW): about body + 2.
+## Idle quips are IDLE_FS_DROP smaller.
+const THOUGHT_FS := [18, 17, 16]
+const IDLE_FS_DROP := 2
 
 # ---------------------------------------------------------------- responsive layout
 # Breakpoints are in LOGICAL pixels (window width / UI scale).
@@ -220,6 +222,19 @@ const V_THOUGHT_PREFIX := &"ThoughtPrefix"  # Label: the "›" before a thought 
 const V_IDLE := &"IrisIdle"            # Label: IRIS zone idle quip (dim; size per layout)
 const V_LINK := &"TextLink"          # Button: small flat mono text link (IRIS zone 「紀錄」)
 const V_CANDIDATE := &"Candidate"      # Button: an IRIS candidate output (choice)
+# inspector (right panel / narrow drawer), see InspectorRows + ToolTile
+const V_INSP_HEAD := &"InspHead"       # Label: section header (S bold)
+const V_BADGE := &"Badge"              # PanelContainer: count pill next to a header
+const V_BADGE_LABEL := &"BadgeLabel"   # Label: the count (XS mono accent)
+const V_TOKEN_VALUE := &"TokenValue"   # Label: token meter number (L mono accent bold)
+const V_TOOL := &"Tool"                # Button: tool tile (glyph + key + short label)
+const V_LIST_ITEM := &"ListItem"       # Label: clue / file name (M)
+const V_HYP_ROW := &"HypRow"           # PanelContainer: hypothesis (cyan left rule)
+const V_HYP_MARK := &"HypMark"         # Label: the ◆ before a hypothesis
+const V_HYP_ITEM := &"HypItem"         # Label: hypothesis name (M, cyan-tinted)
+const V_FILE_ROW := &"FileRow"         # Button: clickable file row (flat, hover tint)
+const V_FILE_COST := &"FileCost"       # Label: a file's token cost, right-aligned (S mono)
+const V_EMPTY := &"Empty"              # Label: 「（無）」 empty state (XS, dimmer)
 const V_BCARD := &"BoardCard"          # PanelContainer: evidence card
 const V_BCARD_SEL := &"BoardCardSel"   # selected / in the draft
 const V_BCARD_HYP := &"BoardCardHyp"   # hypothesis node
@@ -279,6 +294,19 @@ static func build() -> Theme:
 	t.set_stylebox("fill", "ProgressBar", bar_fg)
 	t.set_font_size("font_size", "ProgressBar", 1)
 	t.set_color("font_color", "ProgressBar", Color(0, 0, 0, 0))
+
+	# scrollbars: thin, dim, cyan when grabbed
+	for sb_type in ["VScrollBar", "HScrollBar"]:
+		var track := StyleBoxEmpty.new()
+		track.content_margin_left = 3
+		track.content_margin_right = 3
+		track.content_margin_top = 3
+		track.content_margin_bottom = 3
+		t.set_stylebox("scroll", sb_type, track)
+		t.set_stylebox("scroll_focus", sb_type, track)
+		t.set_stylebox("grabber", sb_type, box(Color("2f3640"), 3, Color(0, 0, 0, 0), 0))
+		t.set_stylebox("grabber_highlight", sb_type, box(Color("3d4652"), 3, Color(0, 0, 0, 0), 0))
+		t.set_stylebox("grabber_pressed", sb_type, box(ACCENT_DIM, 3, Color(0, 0, 0, 0), 0))
 
 	var sep := StyleBoxLine.new()
 	sep.color = LINE
@@ -354,6 +382,45 @@ static func build() -> Theme:
 		e.content_margin_right = 0
 		t.set_stylebox(st, V_LINK, e)
 
+	# ---- inspector: hierarchy by size / weight / colour; only clickable things get a box
+	_label_var(t, V_INSP_HEAD, FS_S, TEXT.lerp(TEXT_DIM, 0.15), false, WEIGHT_BOLD)
+	var badge := box(Color(ACCENT_DIM, 0.35), 8, Color(0, 0, 0, 0), 7)
+	badge.content_margin_top = 0
+	badge.content_margin_bottom = 1
+	_panel_var(t, V_BADGE, badge)
+	_label_var(t, V_BADGE_LABEL, FS_XS, ACCENT, true)
+	_label_var(t, V_TOKEN_VALUE, FS_L, ACCENT, true, WEIGHT_BOLD)
+	_label_var(t, V_LIST_ITEM, FS_M, TEXT)
+	_label_var(t, V_HYP_MARK, FS_S, ACCENT, true)
+	_label_var(t, V_HYP_ITEM, FS_M, TEXT.lerp(ACCENT, 0.45))
+	_label_var(t, V_FILE_COST, FS_S, TEXT.lerp(TEXT_DIM, 0.3), true)
+	_label_var(t, V_EMPTY, FS_XS, Color(TEXT_DIM, 0.75))
+	_panel_var(t, V_HYP_ROW, _rule_box(Color(ACCENT, 0.06), ACCENT, 2, 9))
+	t.set_type_variation(V_TOOL, "Button")
+	t.set_font_size("font_size", V_TOOL, FS_S)
+	t.set_color("font_color", V_TOOL, TEXT.lerp(TEXT_DIM, 0.2))
+	t.set_color("font_hover_color", V_TOOL, Color.WHITE)
+	t.set_color("font_pressed_color", V_TOOL, Color.WHITE)
+	t.set_stylebox("normal", V_TOOL, _tool_box(Color("161a20"), LINE))
+	t.set_stylebox("hover", V_TOOL, _tool_box(Color("1b2229"), ACCENT_DIM))
+	t.set_stylebox("pressed", V_TOOL, _tool_box(Color(ACCENT_DIM, 0.6), ACCENT))
+	t.set_stylebox("disabled", V_TOOL, _tool_box(PANEL, LINE))
+	t.set_stylebox("focus", V_TOOL, StyleBoxEmpty.new())
+	t.set_type_variation(V_FILE_ROW, "Button")
+	var fr_n := _rule_box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 2, 8)
+	var fr_h := _rule_box(Color("1a2027"), ACCENT_DIM, 2, 8)
+	var fr_p := _rule_box(Color(ACCENT_DIM, 0.45), ACCENT, 2, 8)
+	for s in [fr_n, fr_h, fr_p]:
+		s.content_margin_top = 7
+		s.content_margin_bottom = 7
+		s.set_corner_radius_all(4)
+	t.set_stylebox("normal", V_FILE_ROW, fr_n)
+	t.set_stylebox("hover", V_FILE_ROW, fr_h)
+	t.set_stylebox("pressed", V_FILE_ROW, fr_p)
+	t.set_stylebox("hover_pressed", V_FILE_ROW, fr_p)
+	t.set_stylebox("disabled", V_FILE_ROW, fr_n)
+	t.set_stylebox("focus", V_FILE_ROW, StyleBoxEmpty.new())
+
 	# ---- candidate outputs (choice buttons)
 	t.set_type_variation(V_CANDIDATE, "Button")
 	t.set_font("font", V_CANDIDATE, mono())
@@ -405,7 +472,7 @@ static func apply_layout(t: Theme, mode: int) -> void:
 	t.set_font_size("normal_font_size", V_THOUGHT, fs)
 	t.set_font_size("bold_font_size", V_THOUGHT, fs)
 	t.set_font_size("font_size", V_THOUGHT_PREFIX, fs)
-	t.set_font_size("font_size", V_IDLE, fs - 3)
+	t.set_font_size("font_size", V_IDLE, fs - IDLE_FS_DROP)
 
 
 ## Flat block with a coloured rule on the left edge only (console look).
@@ -418,6 +485,14 @@ static func _rule_box(bg: Color, rule_color: Color, rule_w: int, pad: int) -> St
 	s.content_margin_right = pad
 	s.content_margin_top = pad * 0.6
 	s.content_margin_bottom = pad * 0.6
+	return s
+
+
+## Tool tile: rounded, room on top for the glyph + key hint (ToolTile).
+static func _tool_box(bg: Color, border: Color) -> StyleBoxFlat:
+	var s := box(bg, 6, border, 9)
+	s.content_margin_top = 30
+	s.content_margin_bottom = 7
 	return s
 
 

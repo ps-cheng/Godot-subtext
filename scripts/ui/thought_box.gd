@@ -43,14 +43,21 @@ signal reveal_done
 ## to [ZONE_MIN_H, ZONE_MAX_H]; the portrait is PORTRAIT_RATIO x that, at most
 ## PORTRAIT_MAX_W of the window width wide and at least PORTRAIT_MIN_H tall (the
 ## zone follows the portrait when one of those limits applies).
-const ZONE_RATIO := 0.25
-const ZONE_RATIO_NARROW := 0.2
-const ZONE_MIN_H := 80.0
-const ZONE_MAX_H := 300.0
-const PORTRAIT_RATIO := 1.5
-const PORTRAIT_MIN_H := 120.0
-const PORTRAIT_MAX_W := 0.34
+const ZONE_RATIO := 0.175
+const ZONE_RATIO_NARROW := 0.15
+const ZONE_MIN_H := 76.0
+const ZONE_MAX_H := 200.0
+const PORTRAIT_RATIO := 1.3
+const PORTRAIT_MIN_H := 104.0
+const PORTRAIT_MAX_W := 0.3
 const FRAME_GAP := 6.0        # portrait frame -> zone border
+## Text area inside the zone: clear space above the name plate and below the
+## last line (TEXT_PAD_Y, narrow: TEXT_PAD_Y_NARROW), and between the name plate
+## and the lines (PLATE_GAP, narrow: PLATE_GAP_NARROW).
+const TEXT_PAD_Y := 16.0
+const TEXT_PAD_Y_NARROW := 11.0
+const PLATE_GAP := 10.0
+const PLATE_GAP_NARROW := 7.0
 const CHAMFER := 18.0         # cut corner at the zone's top-right
 const MAX_LINES := 4
 const THOUGHT_CPS := 45.0
@@ -175,8 +182,9 @@ static func geometry(vp: Vector2, narrow: bool) -> Dictionary:
 	var frame: PackedVector2Array = grown[0] if grown.size() > 0 else IrisPortrait.hex_points(pr)
 	var zone_top := roundf(vp.y - zone_h)
 	var pad := 10.0 if narrow else 16.0
+	var pad_y := TEXT_PAD_Y_NARROW if narrow else TEXT_PAD_Y
 	var tx := pr.end.x + FRAME_GAP + (14.0 if narrow else 24.0)
-	var text := Rect2(tx, zone_top + pad, maxf(vp.x - tx - pad - CHAMFER * 0.5, 40.0), maxf(zone_h - pad * 1.6, 30.0))
+	var text := Rect2(tx, zone_top + pad_y, maxf(vp.x - tx - pad - CHAMFER * 0.5, 40.0), maxf(zone_h - pad_y * 2.0, 30.0))
 	return {
 		"zone_h": zone_h, "zone_top": zone_top, "portrait": pr, "frame": frame,
 		"frame_top": pr.position.y - FRAME_GAP / sin(PI / 3.0), "frame_right": pr.end.x + FRAME_GAP,
@@ -419,7 +427,7 @@ func place(g: Dictionary, narrow: bool) -> void:
 	_head.size = Vector2(tr_.size.x, 0)
 	var hh := _head.get_combined_minimum_size().y
 	_head.size = Vector2(tr_.size.x, hh)
-	var gap := 6.0 if narrow else 10.0
+	var gap := PLATE_GAP_NARROW if narrow else PLATE_GAP
 	var body := Rect2(tr_.position + Vector2(0, hh + gap), Vector2(tr_.size.x, maxf(tr_.size.y - hh - gap, 20.0)))
 	bubble.position = body.position
 	bubble.size = body.size

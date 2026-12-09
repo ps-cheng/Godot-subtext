@@ -44,6 +44,11 @@ const ZOOM_STEP := 0.125
 @onready var drawer_close: Button = %DrawerClose
 @onready var token_title: Label = %TokenTitle
 @onready var token_bar: ProgressBar = %TokenBar
+@onready var token_value: Label = %TokenValue
+@onready var token_max: Label = %TokenMax
+@onready var clues_count: Label = %CluesCount
+@onready var hyp_count: Label = %HypCount
+@onready var files_count: Label = %FilesCount
 @onready var clues_title: Label = %CluesTitle
 @onready var mark_button: Button = %MarkButton
 @onready var clue_list: VBoxContainer = %ClueList
@@ -100,6 +105,7 @@ var capture: CaptureLayer          # capture mode (C) overlay + shutter flash
 var hotspots: Hotspots             # @hotspot -> on-screen rects (anchored to UI elements)
 var _capture_button: Button
 var _file_id := ""                 # id of the open file ("" = shown without an id)
+var _file_types := {}              # file id -> FileDoc type (inspector glyphs; read once)
 
 
 func _ready() -> void:
@@ -147,6 +153,10 @@ func _ready() -> void:
 	scrim.gui_input.connect(func(ev): if _is_click(ev): _set_drawer(false))
 	file_scrim.gui_input.connect(func(ev): if _is_click(ev): _close_file())
 	resized.connect(_apply_layout)
+	# inspector content keeps clear of its scrollbar (only while it shows)
+	var ivb: VScrollBar = (%InspectorScroll as ScrollContainer).get_v_scroll_bar()
+	ivb.visibility_changed.connect(func():
+		(%Pad as MarginContainer).add_theme_constant_override("margin_right", 10 if ivb.visible else 0))
 	file_holder.minimum_size_changed.connect(_layout_file_viewer)
 	# soft UI click on every button, including ones created later
 	for b in find_children("*", "BaseButton", true, false):
@@ -772,6 +782,7 @@ func _on_message(m: Dictionary) -> void:
 func _show_typing(who: String, seconds: float) -> void:
 	_typing_text = tr("UI_TYPING") % who
 	typing_label.text = _typing_text + " ▌"
+	typing_label.visible = true
 	_blink_t = 0.0
 	_blink_on = true
 	var left := seconds * GameState.text_speed * (FAST_FACTOR if _fast else 1.0)
@@ -781,6 +792,7 @@ func _show_typing(who: String, seconds: float) -> void:
 		left -= step
 	_typing_text = ""
 	typing_label.text = ""
+	_sync_typing_row()
 
 
 func _add_message(m: Dictionary) -> void:
@@ -980,6 +992,16 @@ func _build_thought_box() -> void:
 	(%SpeedHint as Control).get_parent().add_child(_thought_spacer)   # last: under the speed hint
 	# typing line + choices hug the zone when the bottom row is taller than they are
 	(bottom_margin.get_child(0) as BoxContainer).alignment = BoxContainer.ALIGNMENT_END
+	# the typing line and the choices never show together: the empty typing
+	# line gives its height to the chat log while choices are up
+	choice_box.child_order_changed.connect(_sync_typing_row.call_deferred)
+
+
+func _sync_typing_row() -> void:
+	if not is_instance_valid(choice_box):
+		return
+	var has_choices := choice_box.get_children().any(func(c): return not c.is_queued_for_deletion())
+	typing_label.visible = not has_choices or typing_label.text != ""
 
 
 ## A markable label for a thought (bubble or history).
@@ -1247,11 +1269,8 @@ func _build_capture() -> void:
 	capture.name = "Capture"
 	add_child(capture)   # last child: above everything (overlays, toast)
 	capture.rect_chosen.connect(func(r): capture_rect(r))
-	_capture_button = Button.new()
-	_capture_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_capture_button = %CaptureButton
 	_capture_button.pressed.connect(toggle_capture_mode)
-	mark_button.get_parent().add_child(_capture_button)
-	mark_button.get_parent().move_child(_capture_button, mark_button.get_index() + 1)
 
 
 func toggle_capture_mode() -> void:
@@ -1398,7 +1417,9 @@ func _grab(r: Rect2) -> Texture2D:
 func _refresh_inspector() -> void:
 	if not is_node_ready():
 		return
-	token_title.text = "%s　%d" % [tr("UI_TOKENS"), GameState.tokens()]
+	token_title.text = tr("UI_TOKENS")
+	token_value.text = str(GameState.tokens())
+	token_max.text = "/ %d" % _token_max
 	token_bar.max_value = _token_max
 	token_bar.value = GameState.tokens()
 	drawer_toggle.text = "%s · %s %d" % [tr("UI_INSPECTOR"), tr("UI_TOKENS"), GameState.tokens()]
@@ -1408,57 +1429,64 @@ func _refresh_inspector() -> void:
 		_live.perms = GameState.session_perms.duplicate()
 		_refresh_header()
 
-	clues_title.text = "%s　%d" % [tr("UI_CLUES"), GameState.clues.size()]
-	hyp_title.text = "%s　%d" % [tr("UI_HYPOTHESES"), GameState.hypotheses.size()]
-	board_button.text = tr("UI_BOARD")
-	if _capture_button != null:
-		_capture_button.text = tr("UI_CAPTURE_BTN")
+	clues_title.text = tr("UI_CLUES")
+	hyp_title.text = tr("UI_HYPOTHESES")
+	files_title.text = tr("UI_FILES")
+	_set_count(clues_count, GameState.clues.size())
+	_set_count(hyp_count, GameState.hypotheses.size())
+	# tool row: short label on the tile, the full description as tooltip
+	mark_button.text = tr("UI_TOOL_MARK")
+	mark_button.tooltip_text = tr("UI_MARK")
+	_capture_button.text = tr("UI_TOOL_CAPTURE")
+	_capture_button.tooltip_text = tr("UI_CAPTURE_BTN")
+	board_button.text = tr("UI_TOOL_BOARD")
+	board_button.tooltip_text = tr("UI_BOARD")
 	board_toggle.text = tr("UI_BOARD_TITLE")
-	_rebuild_compact_list(clue_list, GameState.clues.keys(), func(id): return GameState.clue_def(id), "· ", UITheme.TEXT)
-	_rebuild_compact_list(hyp_list, GameState.hypotheses.keys(), func(id): return GameState.hypothesis_def(id), "◆ ", UITheme.ACCENT)
+	_clear_now(clue_list)
+	for id in GameState.clues.keys():
+		var d := GameState.clue_def(id)
+		var src: Dictionary = GameState.clue_sources.get(id, {})
+		var tip := String(d.desc)
+		if String(src.get("who", "")) != "":
+			tip += ("\n" if tip != "" else "") + "— %s　%s" % [src.who, src.get("when", "")]
+		clue_list.add_child(InspectorRows.clue(d.name, tip.strip_edges()))
+	if GameState.clues.is_empty():
+		clue_list.add_child(InspectorRows.empty())
+	_clear_now(hyp_list)
+	for id in GameState.hypotheses.keys():
+		var d := GameState.hypothesis_def(id)
+		hyp_list.add_child(InspectorRows.hypothesis(d.name, d.desc))
+	if GameState.hypotheses.is_empty():
+		hyp_list.add_child(InspectorRows.empty())
 	if board != null:
 		board.refresh()
 
 	_clear(file_list)
-	for f in GameState.accessible_files():
-		var b := Button.new()
-		var opened: bool = GameState.opened_files.has(f.id)
-		b.text = ("✓ " if opened else "") + f.title + ("" if opened else "　· %d" % GameState.FILE_OPEN_COST)
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var files := GameState.accessible_files()
+	_set_count(files_count, files.size())
+	for f in files:
+		var perm := String(f.get("perm", ""))
+		if not _file_types.has(f.id):
+			_file_types[f.id] = FileDoc.peek_type(GameState.story_path("files/" + String(f.path)))
+		var row: Dictionary = f.duplicate()
+		row.type = _file_types[f.id]
+		var b := InspectorRows.file(row, GameState.opened_files.has(f.id), GameState.FILE_OPEN_COST, _perm_name(perm) if perm != "" else "")
 		b.pressed.connect(func(): _open_file(f.id, false))
 		file_list.add_child(b)
-	if GameState.accessible_files().is_empty():
-		var l := Label.new()
-		l.text = tr("UI_NONE")
-		l.theme_type_variation = UITheme.V_CAPTION
-		file_list.add_child(l)
+	if files.is_empty():
+		file_list.add_child(InspectorRows.empty())
+
+
+## Count badge next to an inspector header (dim when 0).
+func _set_count(l: Label, n: int) -> void:
+	l.text = str(n)
+	l.get_parent().modulate.a = 1.0 if n > 0 else 0.55
 
 
 func _perm_name(p: String) -> String:
 	var key := "PERM_" + p.to_upper()
 	var name := tr(key)
 	return p if name == key else name
-
-
-## Inspector keeps a compact list; the board is where clues get connected.
-func _rebuild_compact_list(list: VBoxContainer, ids: Array, def_fn: Callable, prefix: String, color: Color) -> void:
-	_clear_now(list)
-	if ids.is_empty():
-		var l := Label.new()
-		l.text = tr("UI_NONE")
-		l.theme_type_variation = UITheme.V_CAPTION
-		list.add_child(l)
-		return
-	for id in ids:
-		var d: Dictionary = def_fn.call(id)
-		var l := Label.new()
-		l.text = prefix + d.name
-		l.tooltip_text = d.desc
-		l.mouse_filter = Control.MOUSE_FILTER_STOP
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.add_theme_color_override("font_color", color)
-		list.add_child(l)
 
 
 ## Runs one inference attempt (rules, costs and partial hints live in
@@ -1545,7 +1573,6 @@ func _close_file() -> void:
 
 func _style_static() -> void:
 	typing_label.text = ""
-	files_title.text = tr("UI_FILES")
 	%SpeedHint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	toast.theme_type_variation = UITheme.V_MONO
 	toast.modulate.a = 0.0

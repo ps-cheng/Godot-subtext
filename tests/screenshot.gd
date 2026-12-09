@@ -2,6 +2,8 @@ extends SceneTree
 ## Visual check (NOT headless): plays the prologue to the 「陳立」 session, then
 ## saves PNGs at several window sizes into tests/screenshots/.
 ##   Godot_console.exe --path . -s res://tests/screenshot.gd
+## Includes inspector_<w>x<h>: the inspector (narrow: drawer) with several
+## clues, a hypothesis and files.
 ## Output files: <name>_<w>x<h>.png
 
 const SIZES := [Vector2i(1920, 1080), Vector2i(1280, 720), Vector2i(1100, 700), Vector2i(900, 700), Vector2i(520, 760)]
@@ -117,6 +119,13 @@ func _run() -> void:
 		await _frames(6)
 		await _shot("board", s)
 	main.board.close()
+	# inspector with several clues + a hypothesis + files (narrow: the drawer)
+	for s in SIZES:
+		await _resize(s)
+		if main.current_mode() == UITheme.Layout.NARROW:
+			main._set_drawer(true)
+		await _shot("inspector", s)
+		main._set_drawer(false)
 	await _resize(SIZES[1])
 	for fx in ["email_sample", "table_sample"]:
 		var raw := FileAccess.get_file_as_string("res://tests/fixtures/%s.txt" % fx)

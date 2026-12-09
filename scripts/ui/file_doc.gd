@@ -17,6 +17,33 @@ const DEFAULT_YEAR := 2021  # only used to compute weekdays (3/15 is a Monday th
 static var _re_event: RegEx
 
 
+## The file type from a file's front matter only ("text" when none / unknown /
+## unreadable). Cheap: for icons (the inspector's file rows).
+static func peek_type(path: String) -> String:
+	var fa := FileAccess.open(path, FileAccess.READ)
+	if fa == null:
+		return "text"
+	var in_front := false
+	var n := 0
+	while not fa.eof_reached() and n < 40:
+		n += 1
+		var line := fa.get_line().strip_edges()
+		if line == "" and not in_front:
+			continue
+		if line == "---":
+			if in_front:
+				break
+			in_front = true
+			continue
+		if not in_front:
+			break
+		var kv := _split_kv(line)
+		if not kv.is_empty() and kv[0] == "type":
+			var t := String(kv[1]).to_lower()
+			return t if TYPES.has(t) else "text"
+	return "text"
+
+
 ## Returns {type, meta, body:{text,spans}, events, columns, aligns, rows, fields, errors}.
 static func parse(raw: String, rich: ChatScriptParser) -> Dictionary:
 	var doc := {"type": "text", "meta": {}, "body": {"text": "", "spans": []}, "events": [], "columns": [], "aligns": [], "rows": [], "fields": [], "errors": []}

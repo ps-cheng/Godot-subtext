@@ -73,3 +73,8 @@ TOAST_CAPTURE_MISS,框裡沒有可疑的東西。（-%d Token）,Nothing suspici
 TOAST_CAPTURE_POINT_MISS,這裡沒有可疑的東西。（-%d Token）,Nothing suspicious here. (-%d tokens)
 TOAST_CAPTURE_OVERSIZE,範圍太大，無法擷取（上限 %d%%）。,Too big to capture (max %d%%).
 TOAST_CAPTURE_DUP,已經擷取過了。,Already captured.
+UI_TOOL_MARK,標記,Mark
+UI_TOOL_CAPTURE,擷取,Capture
+UI_TOOL_BOARD,推論板,Board
+UI_PERM_NONE,無需權限,No permission needed
+UI_FILE_OPENED,✓ 已開啟（再次開啟免費）,✓ Opened (reopening is free)
