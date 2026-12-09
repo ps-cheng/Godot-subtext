@@ -229,6 +229,11 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 18
 
+[node name="InspectorIdentity" type="Label" parent="Root/Inspector/InspectorScroll/Pad/VBox"]
+layout_mode = 2
+theme_type_variation = &"Section"
+text = "UI_INSPECTOR"
+
 [node name="DrawerClose" type="Button" parent="Root/Inspector/InspectorScroll/Pad/VBox"]
 unique_name_in_owner = true
 visible = false

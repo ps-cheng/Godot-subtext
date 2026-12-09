@@ -90,6 +90,8 @@ var _unlock_seen := {}             # option key -> true: its 「由推論解鎖�
 var _tray_a := 0.0                 # 0..1: the lit tray behind the choices (lightness layers)
 var _tray_on := false
 var _tray_tween: Tween
+var _log_width := 0.0             # ALLOCATED width, never a bubble's inherited minimum
+var _bubble_fits: Array[Array] = []  # 64-bit row/panel ids; do not retain freed nodes
 
 var _theme: Theme
 var _mode := -1                    # UITheme.Layout
@@ -243,7 +245,7 @@ func current_mode() -> int:
 	return _mode
 
 
-func _apply_layout() -> void:
+func _apply_layout(passes := 2) -> void:
 	if not is_node_ready():
 		return
 	var w := size.x
@@ -266,11 +268,20 @@ func _apply_layout() -> void:
 	var zt: float = g.zone_top
 
 	sidebar.position = Vector2.ZERO
-	sidebar.size = Vector2(sw, zt)
+	sidebar.size = Vector2(sw - UITheme.COLUMN_SEAM, zt)
+	# Set the bubble cap BEFORE sizing the panel. A bubble's custom minimum
+	# otherwise keeps the entire chat wider than its allocation after a resize.
+	var chat_w := w - sw - (0.0 if narrow else iw + UITheme.COLUMN_SEAM)
+	var avail := chat_w - UITheme.CHAT_PAD * 2.0
+	var col := minf(avail, UITheme.bubble_max_width() + float(m.gutter))
+	var side := maxf(0.0, (avail - col) * 0.5)
+	var scrollbar_w := scroll.get_v_scroll_bar().get_combined_minimum_size().x
+	_log_width = maxf(48.0, avail - side * 2.0 - UITheme.SCROLL_LANE - scrollbar_w)
+	_refit_all_bubbles()
 	if narrow:
 		var dw := minf(iw, w * 0.92)
 		chat_panel.position = Vector2(sw, 0)
-		chat_panel.size = Vector2(w - sw, zt)
+		chat_panel.size = Vector2(chat_w, zt)
 		scrim.position = Vector2.ZERO
 		scrim.size = Vector2(w, h)
 		scrim.visible = _drawer_open
@@ -279,7 +290,7 @@ func _apply_layout() -> void:
 		inspector.size = Vector2(dw, zt)
 	else:
 		chat_panel.position = Vector2(sw, 0)
-		chat_panel.size = Vector2(w - sw - iw, zt)
+		chat_panel.size = Vector2(chat_w, zt)
 		scrim.visible = false
 		inspector.visible = true
 		inspector.position = Vector2(w - iw, 0)
@@ -299,18 +310,21 @@ func _apply_layout() -> void:
 		s.avatar.diameter = 34 if narrow else 36
 		s.hbox.alignment = BoxContainer.ALIGNMENT_CENTER if narrow else BoxContainer.ALIGNMENT_BEGIN
 
-	# chat column: centered, capped so bubbles never exceed ~BUBBLE_MAX_CHARS
-	var avail := chat_panel.size.x - 28.0
-	var col := minf(avail, UITheme.bubble_max_width() + float(m.gutter))
-	var side := maxf(0.0, (avail - col) * 0.5)
-	for mc in [log_margin, bottom_margin]:
-		mc.add_theme_constant_override("margin_left", int(side))
-		mc.add_theme_constant_override("margin_right", int(side))
+	# The scrollbar lane belongs to the transcript, not to the sent message.
+	# Reserve it even before overflow to prevent edge jumps when it appears.
+	log_margin.add_theme_constant_override("margin_left", int(side))
+	log_margin.add_theme_constant_override("margin_right", int(side) + UITheme.SCROLL_LANE)
+	bottom_margin.add_theme_constant_override("margin_left", int(side))
+	bottom_margin.add_theme_constant_override("margin_right", int(side))
 	_header_avatar.diameter = m.avatar
 
 	_layout_iris_zone(g, narrow, side)
 	_layout_file_viewer()
 	_refresh_inspector()
+	# Container minimum-size invalidation is deferred. Retry after reflow even
+	# within the SAME breakpoint (e.g. 1920 -> 1280), with a bounded budget.
+	if passes > 0 and chat_panel.size.x > chat_w + 0.5:
+		_apply_layout.call_deferred(passes - 1)
 
 
 ## IRIS zone (ThoughtBox.geometry): the portrait's frame (and the character
@@ -519,6 +533,8 @@ func _on_session_started(ch: Dictionary, time_text: String) -> void:
 
 	# sidebar item: avatar + name + time on one button
 	var btn := Button.new()
+	btn.theme_type_variation = UITheme.V_SESSION
+	btn.toggle_mode = true
 	btn.custom_minimum_size = Vector2(0, 52)
 	btn.clip_contents = true
 	var hb := HBoxContainer.new()
@@ -647,7 +663,8 @@ func _view_session(entry: Dictionary) -> void:
 	_viewed = entry
 	for s in _sessions:
 		s.box.visible = s == entry
-		s.button.modulate = Color.WHITE if s == entry else Color(1, 1, 1, 0.55)
+		s.button.set_pressed_no_signal(s == entry)
+		s.button.modulate = Color.WHITE if s == entry else Color(1, 1, 1, 0.75)
 	var live: bool = entry == _live
 	back_live_button.visible = not live
 	choice_box.visible = live
@@ -1088,9 +1105,16 @@ static func _text_w(body: RichTextLabel, plain: String, extra := "") -> float:
 ## capped by the row (minus the side time). Re-fitted when the row resizes.
 func _fit_bubble(row: MarginContainer, panel: PanelContainer, natural: float) -> void:
 	panel.set_meta("natural_w", natural)
+	_bubble_fits.append([row.get_instance_id(), panel.get_instance_id()])
 	# instance ids, not the nodes: a freed row / panel never breaks the callback
 	row.resized.connect(_refit_bubble.bind(row.get_instance_id(), panel.get_instance_id()))
 	_refit_bubble(row.get_instance_id(), panel.get_instance_id())
+
+
+func _refit_all_bubbles() -> void:
+	_bubble_fits = _bubble_fits.filter(func(ids): return is_instance_id_valid(ids[0]) and is_instance_id_valid(ids[1]))
+	for ids in _bubble_fits:
+		_refit_bubble(ids[0], ids[1])
 
 
 func _refit_bubble(row_id: int, panel_id: int) -> void:
@@ -1098,7 +1122,7 @@ func _refit_bubble(row_id: int, panel_id: int) -> void:
 	var panel := instance_from_id(panel_id) as PanelContainer
 	if row == null or panel == null or not is_instance_valid(row) or not is_instance_valid(panel):
 		return
-	var avail := row.size.x - row.get_theme_constant("margin_left") - row.get_theme_constant("margin_right")
+	var avail := minf(row.size.x, _log_width) - row.get_theme_constant("margin_left") - row.get_theme_constant("margin_right")
 	var hb := panel.get_parent() as HBoxContainer
 	if hb != null and hb.get_child_count() > 1:
 		for c in hb.get_children():
@@ -2002,8 +2026,21 @@ func _close_file() -> void:
 
 func _style_static() -> void:
 	typing_label.text = ""
-	chat_panel.theme_type_variation = UITheme.V_SURFACE   # the reading surface is the darkest layer
+	chat_panel.theme_type_variation = UITheme.V_SURFACE
+	sidebar.theme_type_variation = UITheme.V_SESSION_RAIL
+	inspector.theme_type_variation = UITheme.V_INSPECTOR_RAIL
 	%SpeedHint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for section: Control in [%CluesTitle.get_parent(), %HypTitle.get_parent(), %FilesTitle.get_parent()]:
+		_style_section_band(section)
+
+
+## Inset equipment labels: no box around individual clues or other data.
+func _style_section_band(section: Control) -> void:
+	section.draw.connect(func():
+		var r := Rect2(Vector2(-4, -2), section.size + Vector2(8, 4))
+		section.draw_rect(r, UITheme.SECTION_BAND)
+		section.draw_line(Vector2(r.position.x, r.end.y), r.end, UITheme.FRAME, 1.0))
+	section.resized.connect(section.queue_redraw)
 
 
 func _show_overlay(title: String, text: String, is_failure: bool) -> void:

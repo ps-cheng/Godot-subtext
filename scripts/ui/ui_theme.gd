@@ -25,10 +25,19 @@ const STAMP := Color("98a1ac")
 
 # ---- lightness layers (same palette, only lighter / darker): the reading
 # surface is darkest, rails a step up, things you can operate float above.
-const SURFACE := BG                          # chat log (darkest)
-const RAISED := Color("1b2027")              # buttons / choices at rest
-const RAISED_HI := Color("222a33")           # ... hovered
-const TRAY := Color("151a20")                # the choice tray (lit locally while choices are up)
+const SURFACE := BG                         # recessed transcript
+const SESSION_RAIL := Color("181e26")        # navigation equipment, depth 1
+const INSPECTOR_RAIL := Color("202832")      # evidence equipment, depth 2
+const HEADER := Color("28333f")              # caller identity plate
+const REASONING := Color("182730")           # private channel, full-width band
+const FRAME := Color("465362")               # structural rim (not an action accent)
+const SECTION_BAND := Color("2a3541")        # inset section identity strips
+const RAISED := Color("303c49")              # draft decisions, above their tray
+const RAISED_HI := Color("3b4b5b")
+const TRAY := Color("25313d")
+const COLUMN_SEAM := 6                       # dark physical gap, not another border
+const CHAT_PAD := 14
+const SCROLL_LANE := 12                      # stable clearance, even before overflow
 
 ## Avatar fill colors, picked per character id (stable). A character can
 ## override with `color=#rrggbb` in @character options.
@@ -254,6 +263,9 @@ const V_CHOICE_TAG := &"ChoiceTag"     # Label: 「由推論解鎖：…」 on t
 const V_CHOICE_HEAD := &"ChoiceHead"   # Label: the caption above the choices
 const V_CHOICE_TRAY := &"ChoiceTray"   # Panel: the lit tray behind the choices
 const V_SURFACE := &"Surface"          # PanelContainer: the chat column (darkest reading surface)
+const V_SESSION_RAIL := &"SessionRail"
+const V_INSPECTOR_RAIL := &"InspectorRail"
+const V_SESSION := &"SessionButton"     # selected session != keyboard focus
 const V_STAMP := &"Stamp"              # Label: timestamps / times players compare (XS mono, STAMP)
 const V_NARRATIVE := &"Narrative"      # Label: narrative title (current question, conclusions): L, heavy, spaced
 const V_NARRATIVE_XL := &"NarrativeXL" # Label: chapter title: XL, heavy, wide spacing
@@ -318,7 +330,7 @@ static func build() -> Theme:
 	t.set_stylebox("hover", "Button", _raised(box(Color("20262e"), 4, ACCENT_DIM, 10)))
 	t.set_stylebox("pressed", "Button", box(ACCENT_DIM, 4, ACCENT, 10))
 	t.set_stylebox("disabled", "Button", box(PANEL, 4, LINE, 10))
-	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	t.set_stylebox("focus", "Button", _focus_box())
 	t.set_color("font_color", "Button", TEXT)
 	t.set_color("font_hover_color", "Button", Color.WHITE)
 	t.set_color("font_pressed_color", "Button", Color.WHITE)
@@ -352,7 +364,7 @@ static func build() -> Theme:
 	# ---- label variations
 	_label_var(t, V_CAPTION, FS_XS, TEXT_DIM)
 	_label_var(t, V_META, FS_S, TEXT_DIM)
-	_label_var(t, V_SECTION, FS_XS, TEXT_DIM, true)
+	_label_var(t, V_SECTION, FS_XS, STAMP, true, WEIGHT_BOLD)
 	_label_var(t, V_TITLE, FS_XL, ACCENT, false, WEIGHT_BOLD)
 	_label_var(t, V_TITLE_MONO, FS_XL, ACCENT, true, WEIGHT_BOLD)
 	_label_var(t, V_HEADING, FS_L, TEXT, false, WEIGHT_BOLD)
@@ -381,17 +393,30 @@ static func build() -> Theme:
 	_panel_var(t, V_CHIP_PANEL, box(PANEL_2, 10, LINE, 8))
 	t.get_stylebox("panel", V_CHIP_PANEL).content_margin_top = 1
 	t.get_stylebox("panel", V_CHIP_PANEL).content_margin_bottom = 1
-	_panel_var(t, V_CARD, box(PANEL_2, 8, LINE, 14))
+	var card := _raised(box(HEADER, 6, FRAME, 14))
+	card.border_width_top = 2
+	_panel_var(t, V_CARD, card)
 	_panel_var(t, V_BUBBLE_AI, box(AI_BUBBLE, 8, Color(ACCENT, 0.25), 12))
 	_panel_var(t, V_BUBBLE_HUMAN, box(HUMAN_BUBBLE, 8, Color(0, 0, 0, 0), 12))
 	_panel_var(t, V_FILE_PANEL, box(PANEL_2, 6, ACCENT_DIM, 18))
-	_panel_var(t, V_DRAWER, box(PANEL, 0, ACCENT_DIM, 14))
+	_panel_var(t, V_DRAWER, _rail_box(INSPECTOR_RAIL, true))
 	_panel_var(t, V_OVERLAY, box(Color(BG, 0.96), 0))
 	_panel_var(t, V_CAL_EVENT, box(Color(ACCENT_DIM, 0.55), 4, ACCENT_DIM, 5))
 	_panel_var(t, V_CAL_HEAD, box(PANEL, 0, LINE, 4))
 	_panel_var(t, V_TABLE_HEAD, box(PANEL, 0, LINE, 8))
 	_panel_var(t, V_TABLE_CELL, box(Color(0, 0, 0, 0), 0, LINE, 8))
-	_panel_var(t, V_SURFACE, box(SURFACE, 0, Color(0, 0, 0, 0), 14))
+	_panel_var(t, V_SURFACE, box(SURFACE, 0, Color(0, 0, 0, 0), CHAT_PAD))
+	_panel_var(t, V_SESSION_RAIL, _rail_box(SESSION_RAIL, false))
+	_panel_var(t, V_INSPECTOR_RAIL, _rail_box(INSPECTOR_RAIL, true))
+	# Session selection is a stable inset plate + left marker, not a focus ring.
+	t.set_type_variation(V_SESSION, "Button")
+	t.set_stylebox("normal", V_SESSION, box(SESSION_RAIL, 3, LINE, 10))
+	t.set_stylebox("hover", V_SESSION, box(HEADER, 3, FRAME, 10))
+	var selected := box(HEADER, 3, FRAME, 10)
+	selected.border_width_left = 3
+	t.set_stylebox("pressed", V_SESSION, selected)
+	t.set_stylebox("hover_pressed", V_SESSION, selected)
+	t.set_stylebox("focus", V_SESSION, _focus_box())
 
 	# ---- IRIS console look: flat blocks, mono text, no rounded bubble
 	_panel_var(t, V_BLOCK_AI, _rule_box(Color(AI_BUBBLE, 0.55), ACCENT, 2, 12))
@@ -424,13 +449,15 @@ static func build() -> Theme:
 	t.set_color("font_color", V_LINK, TEXT_DIM)
 	t.set_color("font_hover_color", V_LINK, ACCENT)
 	t.set_color("font_pressed_color", V_LINK, ACCENT)
-	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+	for st in ["normal", "hover", "pressed", "disabled"]:
 		var e := StyleBoxEmpty.new()
 		e.content_margin_left = 4
 		e.content_margin_right = 0
 		t.set_stylebox(st, V_LINK, e)
 
-	# ---- inspector: hierarchy by size / weight / colour; only clickable things get a box
+	t.set_stylebox("focus", V_LINK, _focus_box())
+
+	# ---- inspector: section bands identify groups; data rows remain unboxed
 	_label_var(t, V_INSP_HEAD, FS_S, TEXT.lerp(TEXT_DIM, 0.15), false, WEIGHT_BOLD)
 	var badge := box(Color(ACCENT_DIM, 0.35), 8, Color(0, 0, 0, 0), 7)
 	badge.content_margin_top = 0
@@ -454,7 +481,7 @@ static func build() -> Theme:
 	t.set_stylebox("hover", V_TOOL, _tool_box(Color("1b2229"), ACCENT_DIM))
 	t.set_stylebox("pressed", V_TOOL, _tool_box(Color(ACCENT_DIM, 0.6), ACCENT))
 	t.set_stylebox("disabled", V_TOOL, _tool_box(PANEL, LINE))
-	t.set_stylebox("focus", V_TOOL, StyleBoxEmpty.new())
+	t.set_stylebox("focus", V_TOOL, _focus_box())
 	t.set_type_variation(V_FILE_ROW, "Button")
 	var fr_n := _rule_box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 2, 8)
 	var fr_h := _rule_box(Color("1a2027"), ACCENT_DIM, 2, 8)
@@ -468,7 +495,7 @@ static func build() -> Theme:
 	t.set_stylebox("pressed", V_FILE_ROW, fr_p)
 	t.set_stylebox("hover_pressed", V_FILE_ROW, fr_p)
 	t.set_stylebox("disabled", V_FILE_ROW, fr_n)
-	t.set_stylebox("focus", V_FILE_ROW, StyleBoxEmpty.new())
+	t.set_stylebox("focus", V_FILE_ROW, _focus_box())
 
 	# ---- choices: draft decisions (ChoiceButton) — outlined, raised, sans;
 	# NOT the IRIS console look (mono + cyan left rule) of what was already sent
@@ -488,13 +515,16 @@ static func build() -> Theme:
 	var cfocus := _choice_box(Color(0, 0, 0, 0), Color(ACCENT, 0.55), false)
 	cfocus.draw_center = false
 	t.set_stylebox("focus", V_CANDIDATE, cfocus)
-	_label_var(t, V_CHOICE_COST, FS_S, STAMP, true)
+	# Costs remain comparison-critical even on the brighter hovered draft.
+	_label_var(t, V_CHOICE_COST, FS_S, TEXT, true)
 	_label_var(t, V_CHOICE_TAG, FS_XS, ACCENT, false, WEIGHT_BOLD)
 	_label_var(t, V_CHOICE_HEAD, FS_XS, STAMP, true)
 	t.set_type_variation(V_CHOICE_TRAY, "Panel")
-	var tray := box(TRAY, 8, Color(0, 0, 0, 0), 0)
-	tray.border_color = Color(ACCENT, 0.28)
-	tray.border_width_top = 1
+	var tray := box(TRAY, 4, FRAME, 0)
+	tray.border_width_top = 2
+	tray.shadow_color = Color(0, 0, 0, 0.5)
+	tray.shadow_size = 5
+	tray.shadow_offset = Vector2(0, -2)
 	tray.expand_margin_left = 8
 	tray.expand_margin_right = 8
 	tray.expand_margin_top = 8
@@ -558,8 +588,24 @@ static func _rule_box(bg: Color, rule_color: Color, rule_w: int, pad: int) -> St
 	return s
 
 
-## Something you can operate floats a little: a soft shadow under it and a
-## faint light edge on top (lightness layers, no new colours).
+## Structural equipment rails: one rim facing the transcript gutter.
+static func _rail_box(fill: Color, right_rail: bool) -> StyleBoxFlat:
+	var s := box(fill, 0, FRAME, CHAT_PAD)
+	s.border_width_top = 0
+	s.border_width_bottom = 0
+	s.border_width_left = 1 if right_rail else 0
+	s.border_width_right = 0 if right_rail else 1
+	return s
+
+
+static func _focus_box() -> StyleBoxFlat:
+	var s := box(Color.TRANSPARENT, 4, ACCENT, 0)
+	s.draw_center = false
+	s.set_border_width_all(2)
+	return s
+
+
+## Small downward shadow only on raised identity plates / controls.
 static func _raised(s: StyleBoxFlat) -> StyleBoxFlat:
 	s.shadow_color = Color(0, 0, 0, 0.35)
 	s.shadow_size = 3

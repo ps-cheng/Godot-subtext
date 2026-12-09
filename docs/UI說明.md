@@ -247,7 +247,7 @@ const SYSTEM_MONO := [...]
 
 ## 檢視面板（右側；窄版是抽屜）
 
-由上到下分成幾段，段與段之間留 18px。**用字級、字重、顏色分層次，不靠更多框**；只有能點的東西才有框或 hover。
+由上到下分成幾段，段與段之間留 18px。**資料列不加框**；線索／推論／檔案的區段表頭共用一條內嵌底帶與下緣細線（2026-12 面板分離 pass），搭配字級、字重與數量徽章辨識。整體檢視面板有獨立明暗與結構邊線；只有能點的資料列才有 hover。
 程式：`scenes/main.tscn` 的 `Inspector` 節點（結構）、`main.gd` 的 `_refresh_inspector()`（內容）、
 `scripts/ui/inspector_rows.gd`（`InspectorRows`：各種列的樣子）、`tool_tile.gd`（`ToolTile`：工具按鈕）、
 `glyph.gd`（`Glyph`：程式畫的小圖示，不依賴字型或素材）。樣式都在 `UITheme`（`V_INSP_HEAD`、`V_BADGE`、`V_TOOL`、`V_FILE_ROW`…）。
@@ -295,9 +295,25 @@ const SYSTEM_MONO := [...]
 
 ### 明暗層次（2026-12 UI 審查 03，不換色盤）
 
-只用明暗分層：**閱讀的地方最暗**（聊天欄 `V_SURFACE`＝`UITheme.SURFACE`），左欄／檢視面板高一階（`PANEL`），
-**可以操作的東西浮起來**（按鈕：`RAISED` 底色＋淡陰影，`UITheme._raised()`）。
-**出現選項時，選項區局部提亮**：選項後面有一塊亮一點的托盤（`V_CHOICE_TRAY`：`UITheme.TRAY` 底色＋上緣一條淡青線），選項消失時跟著消失（`main.gd` 的 `_sync_tray()`）。
+只用同一冷色家族的明暗與結構分層（2026-12 面板分離 pass）：
+
+| 表面 | Token／底色 | 結構 |
+|---|---|---|
+| 聊天紀錄 | `SURFACE` #0c0e11 | 最暗、下沉的閱讀區 |
+| 工作階段左欄 | `SESSION_RAIL` #181e26 | 朝聊天欄的細邊＋6px 暗縫；選中的工作階段有固定左側標記 |
+| 檢視右欄／窄版抽屜 | `INSPECTOR_RAIL` #202832 | 朝聊天欄的細邊；「檢視」識別標題；三種資料的表頭底帶 |
+| 聊天標題卡 | `HEADER` #28333f | 淺色上緣、細框與短陰影；不增加高度 |
+| IRIS 區 | `REASONING` #182730 | 保留原六角形繞框線，加暗色接縫與內緣亮線，整條底色與聊天分開 |
+| 選項托盤 | `TRAY` #25313d | 完整框＋較厚上緣；僅有選項時顯示 |
+| 尚未送出的選項 | `RAISED` #303c49 | 高於托盤、細框與短陰影；hover 提亮、按下壓平 |
+
+沒有新增語意色或發光特效；時間戳、狀態色、權限色、頭像與推論板不變。選項消失時托盤跟著消失（`main.gd` 的 `_sync_tray()`）。
+鍵盤焦點用獨立細環，和持續選中的工作階段左側標記不同。
+
+**IRIS 輸出與捲軸間距修正**：紀錄右側固定保留 `SCROLL_LANE`（12px），泡泡寬度以「分配到的聊天欄寬度」扣除捲軸寬度計算，
+不再用泡泡自己撐大的最小寬度反推可用空間。重新排版會在容器更新最小尺寸後重試（有次數上限），即使 1920 → 1280 仍在同一斷點也能縮回；
+避免 IRIS 區塊碰到捲軸，以及整個聊天欄被撐到檢視面板底下。回歸測試：`tests/surface_separation_test.gd`。
+視覺方向鎖、表面／輸入清單與 QA：`docs/game-ui/`；重截：`tests/screenshot_surfaces.gd -- phase=after`；灰階模糊：`python -I tools/ui_surface_diagnostics.py tests/screenshots/surface_after`。
 
 **時間戳規則**：每則人類／IRIS 訊息顯示 `HH:MM`。劇本用 `do session(…, "3/15（一）09:12")` 與 `do time(…)` 設定「基準時間」；
 兩者之間，工作階段有一個**虛擬時鐘**：每則人類訊息推進 3 秒 + 每字 0.3 秒（最多 20 秒），IRIS 訊息 4 秒 + 每字 0.15 秒（最多 12 秒）

@@ -108,7 +108,7 @@ const IDLE_MAX := 40.0
 const IDLE_FILE := "iris_idle.txt"
 const QUIET_TEXT := "……"
 const HISTORY_MAX_W := 520.0
-const ZONE_BG := Color("0c1215")
+const ZONE_BG := UITheme.REASONING
 ## IRIS mood -> accent colour of the zone border, portrait frame and name
 ## plate. Names are also validated by ChatRunner.IRIS_MOODS (keep in sync).
 const MOODS := {
@@ -677,8 +677,10 @@ func _draw() -> void:
 	# faint band under the top edge (inner glow)
 	draw_rect(Rect2(fr, zt, size.x - fr - CHAMFER, 10.0), Color(c, 0.035))
 	for run in _border_runs:
-		draw_polyline(run, Color(c, 0.06), 7.0, true)
-		draw_polyline(run, Color(c, 0.55), 1.5, true)
+		# A dark gasket and pale inner rim separate private reasoning from the
+		# transcript even without hue. Keep the original portrait-wrap outline.
+		draw_polyline(run, Color(UITheme.BG, 0.9), 8.0, true)
+		draw_polyline(run, Color(c, 0.65), 2.0, true)
 	# hairline + ticks
 	draw_line(Vector2(fr + 14.0, zt + 5.0), Vector2(size.x - CHAMFER - 8.0, zt + 5.0), Color(c, 0.12), 1.0)
 	var tx := size.x - CHAMFER - 14.0

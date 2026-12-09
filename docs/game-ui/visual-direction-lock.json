@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "project": "Subtext — surface separation pass",
+  "game_context": {
+    "genre": ["text-puzzle", "detective", "cold-thriller"],
+    "game_fantasy": "Be IRIS v2, reading employee chats and comparing evidence before spending scarce Tokens on a reply or inference.",
+    "camera": "fixed",
+    "primary_verbs": ["read", "select text", "mark", "capture", "compare", "infer", "choose reply", "review sessions"],
+    "platforms": ["desktop Windows; resizable window"],
+    "input_methods": ["keyboard-mouse"]
+  },
+  "direction": {
+    "ui_metaphor": "An internal assistant's cold communications terminal above a private reasoning channel; a separate physical detective board.",
+    "material_language": {
+      "primary": "Recessed near-black transcript, matte blue-grey equipment rails and raised draft tray",
+      "secondary": "Existing colorful portrait art; cork, paper and red thread exclusively on the evidence board",
+      "surface_behavior": "Broad opaque value steps survive greyscale; dark structural gutters, restrained bright rim, small downward shadow only on raised controls and identity card."
+    },
+    "shape_language": {
+      "corners": "Square structural rails; small radii on identity card and draft buttons; existing chamfered hexagonal IRIS silhouette",
+      "edges": "One structural rim per surface, 6px column seams; inset section-header bands rather than boxes around every data row",
+      "silhouettes": "mixed",
+      "asymmetry": "restrained"
+    },
+    "typography": {
+      "display_role": "Existing weighted/tracked Noto Sans TC narrative headings",
+      "body_role": "Noto Sans TC 16px; thought 16–18px",
+      "numeric_role": "JetBrains Mono for clocks, Token costs and system identity",
+      "localization_notes": "zh_TW primary; existing CJK fallback for mono; no text below 13 logical px; reflow instead of shrinking"
+    },
+    "palette": {
+      "neutral_surface": "#0c0e11",
+      "text_primary": "#c9ced6",
+      "text_secondary": "#98a1ac",
+      "accent_primary": "#6fd3e0",
+      "focus": "#6fd3e0",
+      "selection": "#6fd3e0",
+      "success": "#6fd3e0",
+      "warning": "#e0c36f",
+      "danger": "#e05a5a",
+      "disabled": "#6b7480",
+      "surface_steps": {"sidebar": "#181e26", "inspector": "#202832", "header": "#28333f", "reasoning": "#182730", "draft_tray": "#25313d", "draft_button": "#303c49"}
+    },
+    "icon_language": {"style": "outline", "stroke_or_weight": "Reuse existing procedural Glyph family and brand aperture", "perspective": "front-facing", "detail_level": "Existing 16px tool/file icons; no new icon assets"},
+    "motion_tone": {"navigation": "Existing restrained fades through Motion.t", "press": "Depth compression via removal of shadow; no layout shift", "panel": "Existing quick fades, instant with R", "reward": "Existing board lamp focus only on successful inference"},
+    "effects_budget": {"glow": "Existing IRIS frame and meaningful board focus only; no added glow", "blur": "QA diagnostic only, not a live UI effect", "particles": "none", "shake": "Existing failed board inference only"}
+  },
+  "playfield": {
+    "critical_safe_zones": ["Transcript right edge / scrollbar", "All candidate reply text and fixed cost column", "Portrait pop-out art clearance"],
+    "persistent_hud_budget": "This game's playfield IS its text UI. Preserve three-column architecture; narrow inspector becomes a drawer. Do not add toolbar height to the transcript.",
+    "subtitle_zone": "Full-width bottom IRIS private reasoning zone, existing height ratios preserved",
+    "touch_zones": []
+  },
+  "accessibility": {"minimum_text_strategy": "13 logical px minimum; stamps use existing brighter STAMP token", "non_color_cues": true, "reduced_motion": true, "large_text": "supported via existing Ctrl +/-/0 scale and responsive layout", "contrast_modes": ["No new mode; static hierarchy checked in greyscale and blur"]},
+  "reference_patterns": [
+    {"case_id": "dead-space-diegetic-hud", "use": "Fictional instrument surfaces with stable spatial anchors and explicit overlay ownership; depth supporting tension without extra chrome", "reject": "Holograms, suit displays, camera/world-space UI, branded geometry"},
+    {"case_id": "slay-the-spire-card-feedback", "use": "Keep costs visible before commit; make unsent choices physically distinct from sent messages; preserve disabled feedback and stable geometry", "reject": "Card frames, hand curves, energy symbols, fantasy ornament and large hover lift"}
+  ],
+  "assumptions": ["Task class audit + polish; retain Godot Control/Theme architecture", "No generated/replaced art is needed or authorized; all existing assets retained", "Desktop keyboard/mouse is the current target; narrow viewport is responsive coverage, not a touch/gamepad shipping claim"],
+  "deliberate_exceptions": ["Do not redesign semantic palette, portraits, presence, message alignment, corkboard or IRIS-zone composition", "No audit/token glitch effects", "Existing focus/input debt outside this surface pass is reported, not a claim of production readiness"]
+}
