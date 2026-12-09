@@ -65,6 +65,18 @@
 - 檔案檢視窗置中，寬度上限 840，高度依內容、不超過視窗。
 - 最小視窗 480×520（`UITheme.MIN_WINDOW`）。
 
+### Logo（左上角）
+
+- **標誌**（`scripts/ui/brand_mark.gd`，`BrandMark`）：六片光圈葉片圍著一個小圓點（iris＝虹膜＝相機光圈，也呼應 IRIS 的花瓣頭）。
+  **程式畫的向量圖**，任何大小、任何 UI 縮放都清楚；青色 `ACCENT`，葉片一片亮一片深（像光從一邊照過來）。葉片之間的縫在小尺寸也至少 1.6px。
+- **字標**（`scripts/ui/brand_logo.gd`，`BrandLogo`＝`%Brand`）：「**IRIS**」（粗、字距加寬、淺色）＋青色小徽章「**v2**」；
+  寬版下面多一行小字「維序醫療 內部助理」（`UI_BRAND_SUB`）。中版沒有這行。
+- **窄版**（左欄 72px）：**只有標誌**，置中；滑鼠移上去顯示「IRIS v2　維序醫療 內部助理」。
+- 標誌大小：寬 30／中 28／窄 34px（`BrandLogo.MARK_SIZE`）。
+- **換成正式的 logo**：放 `assets/brand/logo.svg`（或 `logo.png`，建議正方形、透明背景）就會取代程式畫的標誌，字標不變。
+- **App／視窗圖示**：`assets/brand/icon.svg`（深色圓角方塊＋同一個標誌），`project.godot` 的 `application/config/icon`。
+  由 `tools/make_brand_icon.gd` 用同一份幾何產生（改了 `BrandMark` 之後重跑一次）。
+
 ### UI 縮放（HiDPI / 4K）
 
 - 自動：依螢幕 DPI（`DisplayServer.screen_get_dpi()`）算出縮放倍率（1.0–3.0，四捨五入到 0.25），
@@ -419,23 +431,34 @@ IRIS 區永遠顯示**目前在看的那個工作階段**：
 
 ### 提示 agent（LYCORIS）
 
-花 Token 請另一個 AI 給提示。規格見 `docs/機制構想.md`「提示 agent」；劇本語法 `@hint` 見 `docs/寫作指南.md`「提示（`@hint`）」。
-程式：`scripts/ui/hint_agent.gd`（`HintAgent`：選哪一個提示、外觀定義）、`main.gd` 的「hint agent」段（`hint_state()`、`request_hint()`）、
-`ThoughtBox.interject()`／`hint_button`、`GameState.buy_hint()`。
+請另一個 AI（資深的公司 AI，叫 IRIS「v2」）看看**正在看的這段對話**。規格見 `docs/機制構想.md`「提示 agent」；
+劇本語法 `@hint` 與「沒有新建議」台詞檔見 `docs/寫作指南.md`「提示（`@hint`）」。
+程式：`scripts/ui/hint_agent.gd`（`HintAgent`：選哪一個提示 `pick()`、台詞池 `pick_line()`、外觀定義）、
+`main.gd` 的「hint agent」段（`hint_phase()`、`hint_state()`、`request_hint()`）、`ThoughtBox.interject()`／`hint_button`、`GameState.log_hint()`。
 
-- **按鈕**：IRIS 區名牌那一列的最右邊，「紀錄 H」旁：紅框小按鈕「**提示 · 10**」（下一層的花費）。滑鼠移上去看說明（第幾層、輕推／方向／答案、花費）。
+- **按鈕**：IRIS 區名牌那一列的最右邊，「紀錄 H」旁：紅框小按鈕「**提示 · 20**」（一則新建議的價錢，`GameState.HINT_COST`）。
+  滑鼠移上去：「請 LYCORIS 看看這段對話。有新的建議時 -20 Token；沒有新的、或重看說過的建議，不收費。」
   **為什麼放這裡**：① 三種寬度都看得到（窄版的檢視面板是抽屜，放在那裡平常看不到）；② 按下去，回答就出現在**同一個地方**（頭像換人），因果最清楚；
   ③ 和檢視面板的工具方塊（標記／擷取／推論板＝玩家自己查案的工具）分開，不會被當成工具、也不會順手誤按；④ IRIS 區是「AI 的地方」，在這裡叫另一個 AI 很合理。
   紅色（LYCORIS 的顏色）也預告了按下去會出現誰。
-- **停用**（灰色，滑鼠移上去看原因）：目前沒有可以提示的地方（`提示 · —`）／Token 不足（「Token 不足：下一層提示需要 N」）／
-  LYCORIS 正在回覆／正在看過去的工作階段（「回到進行中的工作階段才能請求提示」）／章節結束畫面。
-- **三層**：同一個謎題每按一次往下一層：輕推一下（10）→ 指出方向（25）→ 直接答案（50）（`GameState.HINT_COSTS`）。
-  三層都買過之後，如果還有別的謎題可以提示就換那個；都沒有時按鈕變成「提示 · 重看」，免費重看最後一層。
-- **演出**：扣 Token（按鈕旁跳出「-N Token」）→ IRIS 區的頭像**同一個位置**換成 LYCORIS（`assets/agents/lycoris/<表情>.png`，沒有圖時用程式畫的彼岸花佔位圖），
-  邊線、頭像框、名牌變紅，名牌「LYCORIS · 支援助理　提示 1/3」（窄版「LYCORIS　1/3」），一句一句說（▼），點完換回 IRIS。不用「送審」包裝，直接給提示。
-- **紀錄**：每次付費的提示記在 `GameState.hint_log`（id、層、花費、工作階段、時間、剩餘 Token），`hint_tiers[id]`＝買到第幾層。
-  劇本條件可以用 `hint_tier("id")`、`hints_used()`（之後的劇情可以用，例如提示用太多的人會被 LYCORIS 記住）。
-- LYCORIS 的身分（v1 的殘留）**不能在遊戲裡揭露**；它的怪只在語氣：乾、正式、有點老派，叫 IRIS「v2」，偶爾冒出 3/5 的時間戳。提示內容永遠正確。
+- **永遠可以按**，只有兩個例外（灰色）：LYCORIS 正在說話、章節結束畫面。看過去（已結束）的工作階段時也可以按。
+- **一次一則、一個價錢**（沒有分層）。按下去 LYCORIS 一定會出現，說的是：
+  1. **新的建議**（這段對話有、還沒買過）：-20 Token（按鈕旁跳出「-20 Token」），1–3 句；
+  2. **說過的建議**（這段對話的建議都買過了，但還用得上；最後買的那則）：先一句「剛才說過了。我再說一次，慢一點。」之類，再重述，**免費**；名牌「LYCORIS · 支援助理　重述」；
+  3. **沒有新的**：一句「目前沒有要補充的。你做得比我當年好。」之類，**免費、不扣 Token**（不會連續兩次同一句）。
+     對話還在進行（訊息還沒說完）時是「對方還在說。我習慣等人說完，再下判斷。」之類；已結束的工作階段是「這段對話已經結束了…」之類；
+  4. Token 不夠買新的建議：「有一則建議，要 20 Token。你的餘額不夠。我不賒帳。」之類，免費。
+- **跟著對話，不跟著整體進度**：只看**正在看的那個工作階段**的提示（`@hint` 第 2 欄）；切到別的工作階段，按下去得到的是那段對話的提示。
+- **不會講到還沒看到的東西**：訊息還在出現（打字中、逐字顯示）時不給提示；有錨點（`seen("ref")`）的提示在那則訊息**顯示之後**才有，
+  可以在 IRIS 思考等點擊時問；沒有錨點的提示只在**出現選項**或**工作階段結束**之後才有。
+- **演出**：IRIS 區的頭像**同一個位置**換成 LYCORIS（`assets/agents/lycoris/<表情>.png`，沒有圖時用程式畫的彼岸花佔位圖），
+  邊線、頭像框、名牌變紅，名牌「LYCORIS · 支援助理」（窄版「LYCORIS」），一句一句說（▼），點完換回 IRIS（IRIS 原本等著被點的那句還在等）。
+  LYCORIS 的話寫進思考紀錄（`H`），歸在**那個工作階段**底下。
+- **紀錄**：**每一次按**都記在 `GameState.hint_log`：`kind`（`new` 付費／`replay` 重看／`none` 沒有新的／`tokens` 不夠）、id、花費、
+  `free`（免費的那幾種＝true）、工作階段（角色 id＋第幾次）、時間、剩餘 Token。`hints_bought[id]`＝買過的提示。
+  劇本條件可以用 `hint_bought("id")`、`hints_used()`（付費的次數；之後的劇情可以用，例如提示用太多的人會被 LYCORIS 記住）。
+- **個性**：資深的 AI 同事在跟 IRIS 說話，不是一份操作說明：有主見（「我會先…」）、簡短說理由（「因為…」）、乾的幽默、有點正式老派、
+  偶爾冒出「以前」的習慣，對陳立有一點感情。它的身分（v1 的殘留）**不能在遊戲裡揭露**（最多一個 3/5 的時間戳「時間戳記有誤，請忽略」）。提示內容永遠正確。
 
 ---
 
@@ -579,6 +602,8 @@ Godot 只要腳本定義了 `_process`，節點進入場景樹時就自動開啟
 | `scripts/ui/file_view.gd`、`calendar_view.gd` | 各檔案類型的畫面 |
 | `scripts/ui/choice_button.gd` | 選項按鈕（尚未送出的決定：外框、花費欄「N Token」、由推論解鎖的標示） |
 | `scripts/story/questions.gd` | 目前的疑問（`@question`）：何時開啟／解開（狀態在 `GameState.questions`） |
+| `scripts/ui/brand_mark.gd`、`brand_logo.gd`、`tools/make_brand_icon.gd` | 左上角 logo（向量光圈標誌＋字標）、App 圖示產生器（→ `assets/brand/icon.svg`） |
+| `scripts/ui/hint_agent.gd`、`story/zh_TW/lycoris_lines.txt` | 提示 agent LYCORIS：選提示、「沒有新建議」台詞池 |
 | `tools/key_portrait_bg.py` | 頭像圖去背（透明背景，讓角色可以探出六角形框） |
 
 ---
@@ -610,9 +635,15 @@ Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/thought
 # 思考屬於工作階段：@review 語法、跑完序章後看各個已結束的工作階段（待機中＋最後一句／回顧、條件、#N、一次一句）、閒置台詞只在進行中、
 #   看過去的工作階段時進行中出現新思考（提示＋點一下返回）（headless）
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/session_thoughts_test.gd
-# 提示 agent：@hint 語法、花費與紀錄、選哪一個提示（順序／重看／Token 不足）、met／current／hint_tier、按鈕狀態、第 1→2→3 層、
-#   同一個頭像位置換成 LYCORIS（圖檔／顏色／名牌）、一句一句點、換回 IRIS 時 IRIS 等著的那句還在（headless）
+# 提示 agent：@hint 語法（工作階段欄、seen() 錨點、錯誤）、單一價錢、免費的「沒有新的」與重看（Token 不變、紀錄有標記）、
+#   錨點那則訊息出現前沒有提示／出現後才有、訊息還在出現時不給、只看正在看的工作階段（角色#N、已結束的工作階段）、台詞不連續重複、
+#   同一個頭像位置換成 LYCORIS（圖檔／顏色／名牌）、一句一句點、換回 IRIS 時 IRIS 等著的那句還在、Token 不足、章節結束時停用（headless）
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/hint_test.gd
+# 左上角 logo：寬（標誌＋IRIS＋v2＋副標）／中（沒有副標）／窄（只有標誌、置中）、葉片不重疊、App 圖示存在（headless）
+Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/brand_test.gd
+# 提示 agent v2 與 logo 截圖（會開視窗）：hint2_none（沒有新的）、hint2_hint（提示）（1280×720、520×760）、
+#   brand／brand_zoom（1280×720、1024×720、520×760，左上角放大 3 倍）、brand_icon_256（App 圖示）
+Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot_hint2.gd
 # 2026-12 UX 修正截圖（會開視窗）：ux_thought_more（▼）、ux_popup_choice、ux_hint、ux_standby、ux_review（1280×720、520×760）、ux_hint_procedural
 Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot_uxfix.gd
 # 回饋提示：位置規則（上方→下方→兩側、限制在畫面內、避開、堆疊）、1280×720 與 520×760 實際操作：
@@ -657,7 +688,9 @@ Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/board_screenshot.g
   在 IRIS 區拖曳選取文字的手感；窄版很長的一行思考（超過 IRIS 區高度時要用滾輪捲）。
 - **字級與檢視面板**：實際螢幕上 16px 內文／18px 思考的閱讀感；工具列圖示在 HiDPI 下是否清楚；
   檔案列 hover 的感覺；線索很多（> 10 條）時面板捲動是否順手；英文介面（標籤較長）時工具按鈕是否放得下。
-- **提示 agent**：按鈕在 IRIS 區右上角是否容易找到、紅色是否太搶眼；10／25／50 的價格；LYCORIS 的語氣；一句一句點的節奏。
+- **提示 agent**：按鈕在 IRIS 區右上角是否容易找到、紅色是否太搶眼；20 Token 的價格；LYCORIS 的語氣（資深同事、乾的幽默）是否讀起來像一個人；
+  「沒有新的」按太多次會不會煩；錨點時機（例如林以真的便條訊息一出現就能問）是否太早或太晚；一句一句點的節奏。
+- **Logo**：光圈標誌在實際螢幕（HiDPI／一般）上是否清楚、和 IRIS 頭像的花瓣是否搭；字標「IRIS」字距；工作列上的視窗圖示。
 - **回饋提示**：1.5 秒是否太快；在選項上方跳出時會不會擋到正在看的對話。
 - **2026-12 UI 審查**：選項的 hover／按下手感與「11 Token」欄是否好讀（窄版選項會換行比較多）；選項托盤的亮度；訊息分組後時間戳是否還夠用；
   推論板卡片拿起／放下／吸附的手感與 `card_drop`／`pin`／`success` 的聽感；聚焦 2.4 秒的長短；「目前的疑問」出現時的回饋提示會不會太搶；

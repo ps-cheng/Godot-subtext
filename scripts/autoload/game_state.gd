@@ -18,9 +18,10 @@ const MARK_MISS_COST := 5
 const INFER_FAIL_COST := 10
 const FILE_OPEN_COST := 15
 const PRESENCE_STATES := ["online", "idle", "dnd", "offline"]
-## Hint agent (LYCORIS): Token cost of tier 1 / 2 / 3 of a puzzle's hint
-## (nudge → direction → answer). Re-reading a tier already bought is free.
-const HINT_COSTS := [10, 25, 50]
+## Hint agent (LYCORIS): Token cost of ONE hint (one @hint entry = one hint,
+## no tiers). Showing an already-bought hint again is free, and so is a press
+## when there is nothing new for the conversation (LYCORIS says so).
+const HINT_COST := 20
 
 var locale := DEFAULT_LOCALE
 var text_speed := 1.0  # multiplier for typing delays (smaller = faster)
@@ -44,10 +45,14 @@ var iris_quiet := false
 var sessions_met: Array = []
 ## A session is running (begin_session .. end_session) — current("id").
 var session_open := false
-## Hint agent: hint id -> tiers bought (0..3), and every paid request
-## [{id, tier, cost, session (char id), when (clock text), tokens (after)}].
-var hint_tiers := {}
+## Hint agent: hint id -> purchase order (1, 2, …) once bought, and EVERY press of the button
+## [{kind: "new" | "replay" | "none" | "tokens", id ("" if none), cost,
+##   free: bool, session (char id of the viewed session), nth, when (clock
+##   text), tokens (after)}]. Only kind "new" costs (HINT_COST).
+var hints_bought := {}
 var hint_log: Array = []
+## Messages / thoughts written with {ref=name} that have been displayed — seen("name").
+var seen_refs := {}
 ## Current questions (目前的疑問, @question): id -> {id, text, answer, state:
 ## "open" | "solved", order, opened (clock text), solved (clock text)}.
 ## Answered ones stay (a record). See Questions.update().
@@ -80,8 +85,9 @@ func reset(new_defs: Dictionary) -> void:
 	iris_quiet = false
 	sessions_met.clear()
 	session_open = false
-	hint_tiers.clear()
+	hints_bought.clear()
 	hint_log.clear()
+	seen_refs.clear()
 	questions.clear()
 	for k in defs.get("vars", {}):
 		var e := Expression.new()
@@ -242,22 +248,39 @@ func accessible_files() -> Array:
 	return out
 
 
-## Cost of the next tier of a hint (tier: 1-based), 0 when already bought.
-func hint_cost(id: String, tier: int) -> int:
-	if tier <= int(hint_tiers.get(id, 0)):
-		return 0
-	return int(HINT_COSTS[clampi(tier - 1, 0, HINT_COSTS.size() - 1)])
+func hint_bought(id: String) -> bool:
+	return hints_bought.has(id)
 
 
-## Records a hint request: spends the cost of a tier not bought yet, logs it.
-## Returns the tokens spent.
-func buy_hint(id: String, tier: int, when := "") -> int:
-	var cost := hint_cost(id, tier)
+## Records a press of the hint button. kind "new" spends HINT_COST once per
+## hint id (already bought -> logged as a free "replay"; not enough tokens ->
+## a free "tokens" entry); every other kind ("replay", "none", "tokens") is
+## free and only logged (free = true). Returns the tokens spent.
+func log_hint(kind: String, id := "", session := "", nth := 0, when := "") -> int:
+	var cost := 0
+	if kind == "new":
+		if hints_bought.has(id):
+			kind = "replay"
+		elif tokens() < HINT_COST:
+			kind = "tokens"
+		else:
+			cost = HINT_COST
+			hints_bought[id] = hints_bought.size() + 1
+	hint_log.append({"kind": kind, "id": id, "cost": cost, "free": cost == 0, "session": session, "nth": nth, "when": when, "tokens": maxi(0, tokens() - cost)})
 	if cost > 0:
-		hint_tiers[id] = maxi(int(hint_tiers.get(id, 0)), tier)
-		hint_log.append({"id": id, "tier": tier, "cost": cost, "session": String(current_character.get("id", "")), "when": when, "tokens": maxi(0, tokens() - cost)})
 		spend(cost)   # emits `changed`
 	return cost
+
+
+## Paid hints so far (presses that cost tokens).
+func hints_paid() -> int:
+	return hint_log.filter(func(e): return not bool(e.free)).size()
+
+
+## A message / thought written with {ref=name} was displayed.
+func mark_seen(ref: String) -> void:
+	if ref != "":
+		seen_refs[ref] = true
 
 
 ## Tokens spent on hints so far.

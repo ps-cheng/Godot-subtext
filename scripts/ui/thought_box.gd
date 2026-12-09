@@ -319,7 +319,7 @@ func _build() -> void:
 	hint_button.theme_type_variation = UITheme.V_LINK
 	hint_button.pressed.connect(func(): hint_requested.emit())
 	_head.add_child(hint_button)
-	set_hint_state(tr("UI_HINT_BTN_NONE"), false, tr("UI_HINT_TIP_NONE"), Color("d8434e"))
+	set_hint_state(tr("UI_HINT_BTN") % 20, false, tr("UI_HINT_TIP_OVER"), Color("d8434e"))
 
 	bubble = ScrollContainer.new()
 	bubble.name = "Lines"
@@ -1236,7 +1236,8 @@ func _build_past() -> void:
 
 ## Another AI speaks in the zone: lines ([String] or [{text, spans}]) one at a
 ## time, on top of what the zone shows; by = an add_speaker() id. meta:
-## {session, stamp, when, head (name plate text)}. The lines go into the
+## {session, stamp, when, head (name plate text), head_short (narrow), key
+## (the session the lines belong to in the history; default live_key)}. The lines go into the
 ## history (speaker = by). Replaces an interjection already running.
 func interject(by: String, lines: Array, meta := {}) -> void:
 	if not speakers.has(by) or lines.is_empty():
@@ -1284,7 +1285,7 @@ func _show_inter_line() -> void:
 	var e: Dictionary = _inter[_inter_i]
 	var sp: Dictionary = speakers[_inter_by]
 	entries.append({"text": e.text, "spans": e.get("spans", []), "who": sp.name, "when": _inter_meta.get("when", ""),
-		"session": _inter_meta.get("session", ""), "stamp": _inter_meta.get("stamp", ""), "speaker": _inter_by, "key": live_key})
+		"session": _inter_meta.get("session", ""), "stamp": _inter_meta.get("stamp", ""), "speaker": _inter_by, "key": int(_inter_meta.get("key", live_key))})
 	_refresh_count()
 	if history.visible:
 		_rebuild_history()
@@ -1379,7 +1380,7 @@ func _clear_inter_box() -> void:
 		c.queue_free()
 
 
-## The hint button: label (e.g. 「提示 · 10」), enabled, tooltip (the reason
+## The hint button: label (e.g. 「提示 · 20」), enabled, tooltip (the reason
 ## when disabled), accent colour.
 func set_hint_state(text: String, enabled: bool, tip: String, accent: Color) -> void:
 	if hint_button == null:

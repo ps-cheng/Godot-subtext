@@ -14,12 +14,12 @@ var defs := {
 	"files": {},       # id -> {id, title, perm, path} (type is declared inside the file)
 	"hotspots": [],    # [{clue, anchors: Array, cond, line}] — capture targets (see CaptureRules)
 	"reviews": [],     # [{char, nth (0 = every session), text, spans, cond, line}] — IRIS zone, ended session viewed
-	"hints": [],       # [{id, cond, tiers: [[line, …], …] (1–3 tiers), line}] — the hint agent (HintAgent), file order = priority
+	"hints": [],       # [{id, sessions: [{char, nth (0 = every)}], cond, lines: [String], anchors: [ref], line}] — the hint agent (HintAgent), file order = priority
 	"questions": [],   # [{id, text, open, solve, answer, line}] — 目前的疑問 on the board (Questions), file order
 }
 
-## Most tiers a @hint may have (nudge → direction → answer). Costs: GameState.HINT_COSTS.
-const HINT_MAX_TIERS := 3
+## Most click-through lines a @hint may have (\n splits). Cost: GameState.HINT_COST.
+const HINT_MAX_LINES := 3
 
 ## Card kinds a clue may declare with `kind=` (board/board_cards.gd KINDS minus "hypothesis").
 const CLUE_KINDS := ["text", "image", "file"]
@@ -317,41 +317,42 @@ func _parse_def(ln: Dictionary) -> void:
 			if cols.size() < 2 or String(cols[0]) == "" or String(cols[1]) == "":
 				_err(ln, "@review 格式：@review 角色id[#N] | 思考內容 | 條件（可省略）")
 				return
-			var who := String(cols[0])
-			var nth := 0
-			var sharp := who.find("#")
-			if sharp >= 0:
-				var n_txt := who.substr(sharp + 1).strip_edges()
-				who = who.substr(0, sharp).strip_edges()
-				if not n_txt.is_valid_int() or int(n_txt) < 1:
-					_err(ln, "@review %s：#後面要是 1 以上的數字（第幾次工作階段）" % cols[0])
-					return
-				nth = int(n_txt)
-			var rich := parse_rich(String(cols[1]))
-			defs.reviews.append({"char": who, "nth": nth, "text": rich.text, "spans": rich.spans, "cond": _col(cols, 2, ""), "line": ln.line})
-		"hint":
-			# @hint id | 條件（空白＝隨時）| 第 1 層 | 第 2 層 | 第 3 層      （\n＝換一句）
-			if cols.size() < 3 or String(cols[0]) == "" or String(cols[2]) == "":
-				_err(ln, "@hint 格式：@hint id | 條件 | 第 1 層 | 第 2 層 | 第 3 層")
+			var ses := _parse_session_ref(String(cols[0]))
+			if ses.is_empty():
+				_err(ln, "@review %s：#後面要是 1 以上的數字（第幾次工作階段）" % cols[0])
 				return
-			if cols.size() > 2 + HINT_MAX_TIERS:
-				_err(ln, "@hint %s：最多 %d 層" % [cols[0], HINT_MAX_TIERS])
+			var rich := parse_rich(String(cols[1]))
+			defs.reviews.append({"char": ses.char, "nth": ses.nth, "text": rich.text, "spans": rich.spans, "cond": _col(cols, 2, ""), "line": ln.line})
+		"hint":
+			# @hint id | 工作階段[, …] | 條件（可空白）| 文字（\n＝換一句，最多 3 句）
+			#   工作階段 = 角色id 或 角色id#N；錨點寫在條件裡：seen("訊息ref")
+			var fmt := "@hint 格式：@hint id | 工作階段 | 條件 | 文字"
+			if cols.size() < 4 or String(cols[0]) == "" or String(cols[1]) == "" or String(cols[3]) == "":
+				_err(ln, fmt)
+				return
+			if cols.size() > 4:
+				_err(ln, "@hint %s：只有一段文字（沒有分層；`|` 不能出現在內容裡）。%s" % [cols[0], fmt])
 				return
 			for h in defs.hints:
 				if h.id == cols[0]:
 					_err(ln, "@hint %s：id 重複" % cols[0])
 					return
-			var tiers: Array = []
-			for k in range(2, cols.size()):
-				if String(cols[k]) == "":
-					_err(ln, "@hint %s：第 %d 層是空的" % [cols[0], k - 1])
+			var sessions: Array = []
+			for part in String(cols[1]).split(",", false):
+				var ses := _parse_session_ref(String(part).strip_edges())
+				if ses.is_empty():
+					_err(ln, "@hint %s：工作階段「%s」要是 角色id 或 角色id#N" % [cols[0], String(part).strip_edges()])
 					return
-				var lines: Array = []
-				for tl in parse_rich(String(cols[k])).text.split("\n", false):
-					if String(tl).strip_edges() != "":
-						lines.append(String(tl).strip_edges())
-				tiers.append(lines)
-			defs.hints.append({"id": cols[0], "cond": String(cols[1]), "tiers": tiers, "line": ln.line})
+				sessions.append(ses)
+			var hlines: Array = []
+			for tl in parse_rich(String(cols[3])).text.split("\n", false):
+				if String(tl).strip_edges() != "":
+					hlines.append(String(tl).strip_edges())
+			if hlines.size() > HINT_MAX_LINES:
+				_err(ln, "@hint %s：最多 %d 句（玩家點 %d 次），現在有 %d 句" % [cols[0], HINT_MAX_LINES, HINT_MAX_LINES, hlines.size()])
+				return
+			var cond := String(cols[2])
+			defs.hints.append({"id": cols[0], "sessions": sessions, "cond": cond, "lines": hlines, "anchors": seen_refs_in(cond), "line": ln.line})
 		"question":
 			# @question id | 問句 | 開啟條件（空白＝一開始就有）| 解答條件（空白＝這章不會解開）| 解答（可省略）
 			if cols.size() < 2 or String(cols[0]) == "" or String(cols[1]) == "":
@@ -378,6 +379,37 @@ func _parse_def(ln: Dictionary) -> void:
 			defs.files[cols[0]] = {"id": cols[0], "title": _col(cols, 1, cols[0]), "perm": _col(cols, 2, ""), "path": _col(cols, 3, "")}
 		_:
 			_err(ln, "未知的定義：@%s" % kind)
+
+
+## "lin" -> {char: "lin", nth: 0 (every session)}; "chen#2" -> {char: "chen",
+## nth: 2}; {} when malformed.
+static func _parse_session_ref(s: String) -> Dictionary:
+	var who := s.strip_edges()
+	var nth := 0
+	var sharp := who.find("#")
+	if sharp >= 0:
+		var n_txt := who.substr(sharp + 1).strip_edges()
+		who = who.substr(0, sharp).strip_edges()
+		if not n_txt.is_valid_int() or int(n_txt) < 1:
+			return {}
+		nth = int(n_txt)
+	if who == "" or who.contains(" "):
+		return {}
+	return {"char": who, "nth": nth}
+
+
+## Refs a condition tests POSITIVELY with seen("…") — the anchors of a @hint
+## (`not seen("x")` / `!seen("x")` is a plain condition, not an anchor).
+static func seen_refs_in(cond: String) -> Array:
+	var out: Array = []
+	var re := RegEx.new()
+	re.compile("(?<![\\w.])seen\\(\\s*\"([^\"]+)\"\\s*\\)")
+	for m in re.search_all(cond):
+		var before := cond.substr(0, m.get_start()).strip_edges()
+		if before.ends_with("!") or before == "not" or before.ends_with(" not") or before.ends_with("(not"):
+			continue
+		out.append(m.get_string(1))
+	return out
 
 
 static func _col(cols: Array, i: int, fallback: String) -> String:
@@ -408,6 +440,34 @@ func _validate(body: Array, labels: Dictionary) -> void:
 			if not defs.clues.has(sp.id):
 				errors.append("%s:%d: 未定義的線索 %s" % [_source, rv.line, sp.id])
 	_validate_block(body, labels)
+	var refs := {}
+	_collect_refs(body, refs)
+	for h in defs.hints:
+		for s in h.sessions:
+			if not defs.characters.has(s.char):
+				errors.append("%s:%d: @hint %s 用到未定義的角色 %s" % [_source, h.line, h.id, s.char])
+		for r in h.anchors:
+			if not refs.has(r):
+				errors.append("%s:%d: @hint %s：seen(\"%s\") 找不到寫了 {ref=%s} 的訊息" % [_source, h.line, h.id, r, r])
+
+
+## Every {ref=name} written on a message (any depth) -> refs[name] = true.
+func _collect_refs(block: Array, refs: Dictionary) -> void:
+	for st in block:
+		match st.type:
+			"msg":
+				var r = st.attrs.get("ref", "")
+				if r is float:
+					r = str(int(r)) if r == floorf(r) else str(r)
+				if String(r) != "":
+					refs[String(r)] = true
+			"choice":
+				for o in st.options:
+					_collect_refs(o.body, refs)
+			"if":
+				for br in st.branches:
+					_collect_refs(br.body, refs)
+				_collect_refs(st["else"], refs)
 
 
 func _validate_block(block: Array, labels: Dictionary) -> void:

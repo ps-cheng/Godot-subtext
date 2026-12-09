@@ -286,14 +286,20 @@ func current(char_id: String) -> bool:
 	return bool(gs.session_open) and String(gs.current_character.get("id", "")) == char_id
 
 
-## Hint agent: tiers of hint `id` the player bought (0..3).  [if hint_tier("seat") >= 3]
-func hint_tier(id: String) -> int:
-	return int(gs.hint_tiers.get(id, 0))
+## True once the message / thought written with {ref=name} has been displayed
+## (this chapter). The anchor of a @hint: seen("lin_seat").
+func seen(ref: String) -> bool:
+	return gs.seen_refs.has(ref)
 
 
-## Hint agent: number of paid hint requests this chapter.
+## Hint agent: the player bought hint `id`.  [if hint_bought("h_seat")]
+func hint_bought(id: String) -> bool:
+	return gs.hints_bought.has(id)
+
+
+## Hint agent: number of PAID hints this chapter (free presses do not count).
 func hints_used() -> int:
-	return gs.hint_log.size()
+	return gs.hints_paid()
 
 
 ## Evaluates a condition like an option's [if …] (used for @hotspot conditions).

@@ -116,6 +116,7 @@ var _file_types := {}              # file id -> FileDoc type (inspector glyphs; 
 var _question_box: VBoxContainer   # inspector: compact 「目前的疑問」 line
 var _question_label: Label
 var _updating_questions := false
+var _hint_lines: HintAgent         # LYCORIS's in-character lines (lycoris_lines.txt), loaded on first use
 
 
 func _ready() -> void:
@@ -289,8 +290,7 @@ func _apply_layout() -> void:
 	_title_card.size = chat_panel.size
 
 	# sidebar: avatars only when narrow
-	%Brand.text = "IRIS" if narrow else "IRIS v2"
-	%Brand.theme_type_variation = UITheme.V_BRAND_SMALL if narrow else UITheme.V_BRAND
+	(%Brand as BrandLogo).set_mode(mode)   # logo mark (+ wordmark, + subtitle at WIDE)
 	%SessionsTitle.visible = not narrow
 	%SpeedHint.visible = not narrow
 	for s in _sessions:
@@ -666,22 +666,58 @@ func _view_session(entry: Dictionary) -> void:
 
 # ---------------------------------------------------------------- hint agent (LYCORIS)
 # Button: ThoughtBox.hint_button (IRIS zone head row). Data: @hint lines
-# (HintAgent). Costs: GameState.HINT_COSTS. Shown with ThoughtBox.interject().
+# (HintAgent.pick) + story/<lang>/lycoris_lines.txt (the "nothing new" lines).
+# Cost: GameState.HINT_COST (one hint, no tiers). Shown with ThoughtBox.interject().
 
-## What the hint button would do now: HintAgent.next() + UI reasons
-## (reason: "none" | "tokens" | "busy" | "past" | "over").
+## The session the hint button is about: the one being viewed (else the live one).
+func _hint_session() -> Dictionary:
+	return _viewed if not _viewed.is_empty() else _live
+
+
+## Where the viewed conversation is (HintAgent.phase_ok): "choice" (choices
+## up, or the session has ended), "pause" (an IRIS thought waiting for a
+## click) or "busy" (messages still coming: no hint may get ahead of them).
+func hint_phase() -> String:
+	var e := _hint_session()
+	if e.is_empty():
+		return "busy"
+	if e != _live or bool(e.get("ended", false)) or _choices_shown():
+		return "choice"
+	return "pause" if thought_box.is_waiting() and not thought_box.is_revealing() else "busy"
+
+
+## What a press of the hint button would do now:
+##   {ok (clickable), reason ("" | "busy" | "over"), kind ("new" | "replay" |
+##    "tokens" | "none"), id, lines, cost, pool (lycoris_lines kind for a
+##    free line: "none" | "wait" | "ended")}
 func hint_state() -> Dictionary:
-	var hints: Array = _data.get("defs", {}).get("hints", [])
-	var st := HintAgent.next(hints, func(c: String) -> bool: return runner.eval_condition(c), GameState)
-	if overlay.visible or _live.is_empty():
+	var st := {"ok": true, "reason": "", "kind": "none", "id": "", "lines": [], "cost": 0, "pool": "none"}
+	if overlay.visible:
 		st.ok = false
 		st.reason = "over"
-	elif thought_box.is_interjecting():
+		return st
+	if thought_box != null and thought_box.is_interjecting():
 		st.ok = false
 		st.reason = "busy"
-	elif _viewed != _live:
-		st.ok = false
-		st.reason = "past"
+		return st
+	var e := _hint_session()
+	if e.is_empty():
+		return st
+	var phase := hint_phase()
+	var hints: Array = _data.get("defs", {}).get("hints", [])
+	var p := HintAgent.pick(hints, String(e.char.id), int(e.get("nth", 1)), phase,
+		func(c: String) -> bool: return runner.eval_condition(c), GameState)
+	st.kind = p.kind
+	st.id = p.id
+	st.lines = p.lines
+	if p.kind == "new":
+		st.cost = GameState.HINT_COST
+		if GameState.tokens() < GameState.HINT_COST:
+			st.kind = "tokens"
+	if bool(e.get("ended", false)):
+		st.pool = "ended"
+	elif phase == "busy":
+		st.pool = "wait"
 	return st
 
 
@@ -689,42 +725,57 @@ func _refresh_hint() -> void:
 	if thought_box == null or not is_node_ready():
 		return
 	var st := hint_state()
-	var text := tr("UI_HINT_BTN_NONE")
-	var tip := tr("UI_HINT_TIP_NONE")
-	if st.id != "":
-		text = tr("UI_HINT_BTN_REPLAY") if st.replay else tr("UI_HINT_BTN") % int(st.cost)
-		tip = tr("UI_HINT_TIP_REPLAY") if st.replay else tr("UI_HINT_TIP") % [int(st.tier), int(st.tiers), tr("UI_HINT_TIER_%d" % clampi(int(st.tier), 1, 3)), int(st.cost)]
+	var tip := tr("UI_HINT_TIP") % GameState.HINT_COST
 	match String(st.reason):
-		"tokens":
-			tip = tr("UI_HINT_TIP_TOKENS") % int(st.cost)
 		"busy":
 			tip = tr("UI_HINT_TIP_BUSY")
-		"past":
-			tip = tr("UI_HINT_TIP_PAST")
 		"over":
-			text = tr("UI_HINT_BTN_NONE")
-	thought_box.set_hint_state(text, bool(st.ok), tip, HintAgent.COLOR)
+			tip = tr("UI_HINT_TIP_OVER")
+	thought_box.set_hint_state(tr("UI_HINT_BTN") % GameState.HINT_COST, bool(st.ok), tip, HintAgent.COLOR)
 
 
-## The hint button: pays the next tier (GameState.buy_hint logs it), then
-## LYCORIS says it in the IRIS zone. Returns the state it acted on.
+## The hint button. LYCORIS always answers in the IRIS zone, about the viewed
+## conversation: a new hint (-HINT_COST, popup), a hint already bought again
+## (free, with a lead-in line), or an in-character "nothing new" / "not
+## enough tokens" line (free). Every press is logged (GameState.hint_log).
+## Returns the state it acted on.
 func request_hint() -> Dictionary:
 	var st := hint_state()
 	if not st.ok:
 		_refresh_hint()
 		return st
-	var hints: Array = _data.get("defs", {}).get("hints", [])
-	var lines := HintAgent.lines_of(hints, String(st.id), int(st.tier))
-	var cost := GameState.buy_hint(String(st.id), int(st.tier), String(_live.get("clock", "")))
-	if cost > 0:
-		_toast("-%d Token" % cost, UITheme.TEXT, thought_box.hint_button)
-	thought_box.interject(HintAgent.SPEAKER, lines, {
-		"session": "%s　%s" % [_live.name, _live.clock],
-		"stamp": _stamp(_live),
-		"when": String(_live.get("clock", "")),
-		"head": tr("UI_HINT_HEAD_TIER") % [int(st.tier), int(st.tiers)],
-		"head_short": "LYCORIS　%d/%d" % [int(st.tier), int(st.tiers)],
-	})
+	if _hint_lines == null:
+		_hint_lines = HintAgent.load_file(GameState.story_path(HintAgent.LINES_FILE))
+	var e := _hint_session()
+	var who := String(e.char.id) if not e.is_empty() else ""
+	var nth := int(e.get("nth", 1)) if not e.is_empty() else 0
+	var when := String(e.get("clock", ""))
+	var lines: Array = []
+	var head := tr("UI_HINT_HEAD")
+	var head_short := "LYCORIS"
+	match String(st.kind):
+		"new":
+			var cost := GameState.log_hint("new", String(st.id), who, nth, when)
+			if cost > 0:
+				_toast("-%d Token" % cost, UITheme.TEXT, thought_box.hint_button)
+			lines = st.lines.duplicate()
+		"replay":
+			GameState.log_hint("replay", String(st.id), who, nth, when)
+			lines = [_hint_lines.pick_line("replay")] + st.lines
+			head = tr("UI_HINT_HEAD_REPLAY")
+			head_short = tr("UI_HINT_HEAD_REPLAY_SHORT")
+		"tokens":
+			GameState.log_hint("tokens", String(st.id), who, nth, when)
+			lines = [_hint_lines.pick_line("tokens", GameState.HINT_COST)]
+		_:
+			GameState.log_hint("none", "", who, nth, when)
+			lines = [_hint_lines.pick_line(String(st.pool))]
+	var meta := {"head": head, "head_short": head_short, "when": when}
+	if not e.is_empty():
+		meta.session = "%s　%s" % [e.name, e.clock]
+		meta.stamp = _stamp(e)
+		meta.key = int(e.key)
+	thought_box.interject(HintAgent.SPEAKER, lines, meta)
 	_refresh_hint()
 	return st
 
@@ -931,6 +982,7 @@ func _add_message(m: Dictionary) -> void:
 	match m.kind:
 		"sys":
 			_add_system_line(m.text)
+			_mark_seen(m)
 			return
 	var is_ai: bool = m.kind == "ai"
 	_advance_clock(_live, m.text, CLOCK_AI if is_ai else CLOCK_HUMAN)
@@ -938,6 +990,17 @@ func _add_message(m: Dictionary) -> void:
 		await _add_iris(box, m)
 	else:
 		_add_human(box, m)
+	_mark_seen(m)
+
+
+## A message / thought written with {ref=name} is on screen: seen("name")
+## (the anchor of a @hint) holds from now on.
+func _mark_seen(m: Dictionary) -> void:
+	var ref = m.get("attrs", {}).get("ref", "")
+	if ref is float:
+		ref = str(int(ref)) if ref == floorf(ref) else str(ref)
+	if String(ref) != "":
+		GameState.mark_seen(String(ref))
 
 
 # ---------------------------------------------------------------- message groups
@@ -1162,6 +1225,7 @@ func _add_thought(m: Dictionary) -> void:
 	var src := {"kind": "think", "who": tr("UI_THOUGHT_SOURCE"), "when": _live.get("clock", "")}
 	thought_box.add_thought(m.text, m.get("spans", []), not _thought_burst, src, session, _stamp(_live))
 	_thought_burst = true
+	_mark_seen(m)
 	await thought_box.wait_advance()
 
 
