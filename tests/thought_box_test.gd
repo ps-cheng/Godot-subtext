@@ -170,10 +170,13 @@ func _run() -> void:
 		var zt: float = g.zone_top
 		var zone := Rect2(0, zt, sz.x, sz.y - zt)
 		var frame: PackedVector2Array = g.frame
+		var art: Rect2 = g.art   # the character popping out of the frame (P: not clipped to the hexagon)
 		var pr := Rect2(tb.portrait.position, tb.portrait.size)
 		check(absf(zone.size.y - g.zone_h) < 1.0 and zone.size.y >= ThoughtBox.ZONE_MIN_H and zone.size.y >= sz.y * (0.14 if narrow else 0.165) and zone.size.y <= sz.y * 0.2, "%s: zone is full width, %.0f px tall (%.0f%%)" % [tag, zone.size.y, zone.size.y / sz.y * 100.0])
 		check(absf(pr.size.y - g.zone_h * ThoughtBox.PORTRAIT_RATIO) < 1.5 and pr.size.y >= ThoughtBox.PORTRAIT_MIN_H - 0.5, "%s: portrait = PORTRAIT_RATIO x zone height (%.0f)" % [tag, pr.size.y])
 		check(pr.position.x < 20.0 and pr.end.y > sz.y - 12.0 and pr.position.y < zt - pr.size.y * 0.18 and pr.position.y > zt - pr.size.y * 0.3, "%s: portrait bottom-left, protruding above the zone" % tag)
+		check(tb.portrait.pops_out() and art.position.y < pr.position.y - pr.size.y * 0.05 and art.end.y <= pr.position.y + pr.size.y * (IrisPortrait.ART_CUT + 0.01) and art.position.x >= 0.0 and float(g.art_right) < g.text.position.x,
+			"%s: portrait art is not clipped: it pops %.0f px above the frame, kept left of the zone text" % [tag, pr.position.y - art.position.y])
 		for c in [main.sidebar, main.chat_panel, main.inspector]:
 			if c.visible:
 				check(c.get_global_rect().end.y <= zt + 0.5, "%s: %s ends at the zone's top" % [tag, c.name])
@@ -182,7 +185,7 @@ func _run() -> void:
 			if not ctl.is_visible_in_tree() or r.size.y < 1.0:
 				return false
 			var poly := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
-			return r.intersects(zone.grow(-0.5)) or not Geometry2D.intersect_polygons(poly, frame).is_empty()
+			return r.intersects(zone.grow(-0.5)) or not Geometry2D.intersect_polygons(poly, frame).is_empty() or r.intersects(art.grow(-0.5))
 		var choices: Control = main.get_node("%ChoiceBox")
 		check(choices.get_children().size() >= 3 and not hits.call(choices), "%s: choices stay in the chat column, clear of the zone + portrait" % tag)
 		check(not hits.call(main.get_node("%TypingLabel")), "%s: typing line clear of the portrait" % tag)

@@ -234,6 +234,10 @@ func _ready() -> void:
 ##   portrait             — Rect2 of the hexagon (IrisPortrait)
 ##   frame                — the hexagon grown by FRAME_GAP (the border wraps it)
 ##   frame_top, frame_right
+##   art                  — Rect2 the portrait's pop-out art may cover outside the
+##                          frame (IrisPortrait.overflow_rect: the flower head pokes out)
+##   art_top, art_right   — topmost / rightmost of the frame and the art: the
+##                          layout keeps everything else clear of these
 ##   text                 — Rect2 of the text area (name plate + lines)
 static func geometry(vp: Vector2, narrow: bool) -> Dictionary:
 	var edge := 8.0 if narrow else 14.0
@@ -251,9 +255,12 @@ static func geometry(vp: Vector2, narrow: bool) -> Dictionary:
 	var pad_y := TEXT_PAD_Y_NARROW if narrow else TEXT_PAD_Y
 	var tx := pr.end.x + FRAME_GAP + (14.0 if narrow else 24.0)
 	var text := Rect2(tx, zone_top + pad_y, maxf(vp.x - tx - pad - CHAMFER * 0.5, 40.0), maxf(zone_h - pad_y * 2.0, 30.0))
+	var frame_top := pr.position.y - FRAME_GAP / sin(PI / 3.0)
+	var art := IrisPortrait.overflow_rect(pr)
 	return {
 		"zone_h": zone_h, "zone_top": zone_top, "portrait": pr, "frame": frame,
-		"frame_top": pr.position.y - FRAME_GAP / sin(PI / 3.0), "frame_right": pr.end.x + FRAME_GAP,
+		"frame_top": frame_top, "frame_right": pr.end.x + FRAME_GAP,
+		"art": art, "art_top": minf(art.position.y, frame_top), "art_right": maxf(art.end.x, pr.end.x + FRAME_GAP),
 		"text": text,
 	}
 
@@ -648,7 +655,7 @@ func _place_history() -> void:
 		return
 	var x := 12.0
 	var w := minf(HISTORY_MAX_W, size.x - 24.0)
-	var bottom: float = _geo.frame_top - 10.0
+	var bottom: float = _geo.art_top - 10.0
 	var top := 12.0
 	var max_h := maxf(bottom - top, 160.0)
 	history.size = Vector2(maxf(w, 200.0), 0)

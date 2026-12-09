@@ -304,27 +304,27 @@ func _apply_layout() -> void:
 	_refresh_inspector()
 
 
-## IRIS zone (ThoughtBox.geometry): the portrait's frame protrudes above the
-## zone's top into the sidebar and (when the chat column reaches that far left)
-## the chat's bottom row. The sidebar keeps its content above the frame
+## IRIS zone (ThoughtBox.geometry): the portrait's frame (and the character
+## popping out of it, g.art) protrudes above the zone's top into the sidebar
+## and (when the chat column reaches that far left) the chat's bottom row. The sidebar keeps its content above the frame
 ## (_thought_spacer); the chat's bottom row (typing line + choices) is pushed
 ## right of the frame and made at least as tall as the protrusion, so the log
 ## always ends above the portrait. The capture hint sits above the portrait.
 func _layout_iris_zone(g: Dictionary, narrow: bool, side: float) -> void:
 	var zt: float = g.zone_top
 	var sb_style := sidebar.get_theme_stylebox("panel")
-	_thought_spacer.custom_minimum_size.y = maxf(0.0, zt - float(g.frame_top) - sb_style.get_margin(SIDE_BOTTOM) + 8.0)
+	_thought_spacer.custom_minimum_size.y = maxf(0.0, zt - float(g.art_top) - sb_style.get_margin(SIDE_BOTTOM) + 8.0)
 	var cp_style := chat_panel.get_theme_stylebox("panel")
 	var content_x := chat_panel.position.x + cp_style.get_margin(SIDE_LEFT)
-	var inset: float = float(g.frame_right) + 14.0 - content_x
+	var inset: float = float(g.art_right) + 14.0 - content_x
 	if inset > side:
 		bottom_margin.add_theme_constant_override("margin_left", int(ceilf(inset)))
-		bottom_margin.custom_minimum_size.y = maxf(0.0, zt - cp_style.get_margin(SIDE_BOTTOM) - float(g.frame_top) + 8.0)
+		bottom_margin.custom_minimum_size.y = maxf(0.0, zt - cp_style.get_margin(SIDE_BOTTOM) - float(g.art_top) + 8.0)
 	else:
 		bottom_margin.custom_minimum_size.y = 0.0
 	thought_box.place(g, narrow)
 	if capture != null:
-		capture.bottom_reserve = size.y - float(g.frame_top)   # above the portrait's top too
+		capture.bottom_reserve = size.y - float(g.art_top)   # above the portrait (and its pop-out art) too
 
 
 ## Centered, as wide as the content wants (up to a cap), as tall as it needs.

@@ -14,24 +14,38 @@ extends Control
 ## (standby: petals drooping, eye closed, a small "z"; static). ThoughtBox
 ## picks the state from iris_mood and from what the zone is doing.
 ##
-## Swappable art: if assets/iris/<state>.png exists it is drawn (clipped to the
-## hexagon, "cover" fit, centred) instead of the procedural figure; a missing
-## state falls back to neutral.png, then to the procedural figure. Recommended:
-## 866 x 1000 px (the hexagon's aspect, 0.866 : 1), face around 40 % from the
-## top, nothing important in the 4 corner triangles the hexagon cuts off.
+## Swappable art: if assets/iris/<state>.png exists it is drawn instead of the
+## procedural figure; a missing state falls back to neutral.png, then to the
+## procedural figure. Recommended: 866 x 1000 px (the hexagon's aspect,
+## 0.866 : 1), face around 40 % from the top, TRANSPARENT background.
+## Pop-out (art with transparency): the character is drawn ART_SCALE x the
+## hexagon, its bottom ART_DROP x h below the hexagon's bottom. Below ART_CUT
+## (fraction of the height, where the lower slanted edges start) it is clipped
+## to the hexagon; above it, it is NOT clipped and drawn OVER the frame — the
+## flower head pokes out of the frame (petals / stamens over the border), kept
+## inside overflow_rect() (ThoughtBox.geometry reserves that space).
+## Opaque art (no alpha) is drawn clipped to the hexagon ("cover" fit).
+## tools/key_portrait_bg.py removes a flat dark background from opaque art.
 ##
 ## Another AI (hint agent, ThoughtBox.set_speaker) uses shape "hex"/"diamond"
 ## (a cold geometric glyph in its colour), "lycoris" (the hint agent LYCORIS:
 ## a procedural spider-lily-headed figure in an old grey suit), or art: an
 ## `image` (Texture2D) or an `art_folder` with <state>.png files (same rules
-## as assets/iris: missing state -> neutral.png -> procedural). Clipped to the
-## hexagon the same way. Clickable inside the hexagon: emits `pressed`.
+## as assets/iris: missing state -> neutral.png -> procedural). Drawn the same
+## way (pop-out). Clickable inside the hexagon: emits `pressed`.
 
 signal pressed
 
 const HEX_ASPECT := 0.8660254
 const SHAPES := ["iris", "hex", "diamond", "lycoris"]
 const STATES := ["neutral", "thinking", "happy", "uneasy", "glitch", "sleep"]
+## Pop-out art geometry (see the class comment), as fractions of the hexagon.
+const ART_SCALE := 1.16      # art size / hexagon size
+const ART_DROP := 0.05       # art bottom below the hexagon's bottom (x height)
+const ART_CUT := 0.75        # above this (x height from the top) the art is not clipped
+const ART_PAD_X := 0.03      # the overflow may reach this far (x width) beside the hexagon
+## false = always clip art to the hexagon (the old look).
+var pop_art := true
 ## Folder of the optional art (<state>.png). A static var so tests can point it elsewhere.
 static var art_dir := "res://assets/iris"
 
@@ -111,6 +125,7 @@ var _next_blink := 3.0
 var _glitch_seed := 0
 var _glitch_t := 0.0
 var _art := {}                  # state -> Texture2D or null (cache)
+var _alpha := {}                # texture instance id -> has transparency (cache)
 
 
 func _init() -> void:
@@ -145,6 +160,39 @@ static func hex_points(r: Rect2) -> PackedVector2Array:
 		Vector2(cx, y0), Vector2(r.end.x, y0 + h * 0.25), Vector2(r.end.x, y0 + h * 0.75),
 		Vector2(cx, r.end.y), Vector2(r.position.x, y0 + h * 0.75), Vector2(r.position.x, y0 + h * 0.25),
 	])
+
+
+## Where pop-out art is drawn for a hexagon rect r (bigger than r, bottom-anchored).
+static func art_rect(r: Rect2) -> Rect2:
+	var w := r.size.x * ART_SCALE
+	var h := r.size.y * ART_SCALE
+	return Rect2(r.position.x + (r.size.x - w) * 0.5, r.end.y + r.size.y * ART_DROP - h, w, h)
+
+
+## The part of pop-out art drawn unclipped (above the cut): everything the
+## character may cover outside the hexagon lies inside this rect.
+static func overflow_rect(r: Rect2) -> Rect2:
+	var a := art_rect(r)
+	var pad := r.size.x * ART_PAD_X
+	var top := minf(a.position.y, r.position.y)
+	return Rect2(r.position.x - pad, top, r.size.x + pad * 2.0, r.position.y + r.size.y * ART_CUT - top)
+
+
+## Does the texture have transparent pixels (pop-out) or is it opaque (clip)?
+func has_alpha(tex: Texture2D) -> bool:
+	if tex == null:
+		return false
+	var k := tex.get_instance_id()
+	if not _alpha.has(k):
+		var img := tex.get_image()
+		_alpha[k] = img != null and not img.is_empty() and img.detect_alpha() != Image.ALPHA_NONE
+	return _alpha[k]
+
+
+## True when the current art pops out of the frame.
+func pops_out() -> bool:
+	var tex := current_art()
+	return pop_art and tex != null and has_alpha(tex)
 
 
 ## The art file for a state, or null (procedural). Cached; a missing state
@@ -236,7 +284,12 @@ func _draw() -> void:
 		_loop(hex_points(g), Color(c, 0.6 * (1.0 - pulse)), 2.0)
 	draw_colored_polygon(hexp, BG_A)
 	var tex: Texture2D = current_art()
-	if tex != null:
+	var pop := pop_art and tex != null and has_alpha(tex)
+	if pop:
+		_draw_art_lower(tex, hexp, r)
+		if state == "glitch":
+			_draw_glitch_bars(r, hexp)
+	elif tex != null:
 		_draw_tex_in_hex(tex, hexp, r)
 		if state == "glitch":
 			_draw_glitch_bars(r, hexp)
@@ -251,6 +304,32 @@ func _draw() -> void:
 	if inner.size() > 0:
 		_loop(inner[0], Color(c, 0.10), 5.0)
 	_loop(hexp, Color(c, 1.0 if _hover else 0.85), 2.0)
+	if pop:
+		_draw_art_upper(tex, r)
+
+
+## Pop-out art, the part below the cut: clipped to the hexagon (under the frame).
+func _draw_art_lower(tex: Texture2D, hexp: PackedVector2Array, r: Rect2) -> void:
+	var a := art_rect(r)
+	var cut := r.position.y + r.size.y * ART_CUT
+	var below := PackedVector2Array([Vector2(a.position.x - 4, cut), Vector2(a.end.x + 4, cut), Vector2(a.end.x + 4, a.end.y + 4), Vector2(a.position.x - 4, a.end.y + 4)])
+	for poly in Geometry2D.intersect_polygons(hexp, below):
+		var uvs := PackedVector2Array()
+		for p in poly:
+			uvs.append((p - a.position) / a.size)
+		draw_colored_polygon(poly, Color.WHITE, uvs, tex)
+
+
+## Pop-out art, the part above the cut: NOT clipped to the hexagon, drawn over
+## the frame (only inside overflow_rect).
+func _draw_art_upper(tex: Texture2D, r: Rect2) -> void:
+	var a := art_rect(r)
+	var o := overflow_rect(r).intersection(a)
+	if not o.has_area():
+		return
+	var ts := tex.get_size()
+	var src := Rect2((o.position - a.position) / a.size * ts, o.size / a.size * ts)
+	draw_texture_rect_region(tex, o, src)
 
 
 func _loop(pts: PackedVector2Array, col: Color, w: float) -> void:

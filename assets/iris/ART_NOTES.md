@@ -3,6 +3,7 @@
 **Tool:** Codex CLI image_generation (codex-cli 0.169.0), `codex exec --skip-git-repo-check -C <tmp> -s workspace-write -i <ref.png> - < prompt.txt`.
 **Licensing:** AI-generated (OpenAI image generation via Codex). No hand-drawn source; check OpenAI terms before commercial release.
 Raw 1168x1347 outputs were cropped/resized to 866x1000 (Pillow, Lanczos), opaque background ~#0c0e11 (not exactly flat; slight tonal variation).
+**2026-12-09:** background removed (RGBA, transparent) with `python -I tools/key_portrait_bg.py <png…>` (flood fill from the border + large enclosed pockets away from the eye; soft 2 px edge). The IRIS zone draws the character popping out of the hexagon frame (not clipped above the frame's lower edges), which needs the transparency. Replacement art should come with a transparent background (opaque art is still drawn clipped to the hexagon).
 
 ## Files
 assets/iris/{neutral,thinking,happy,uneasy,glitch}.png (IRIS v2), assets/agents/lycoris/{same}.png (hint agent LYCORIS).
@@ -12,7 +13,7 @@ assets/iris/{neutral,thinking,happy,uneasy,glitch}.png (IRIS v2), assets/agents/
 - LYCORIS: red spider lily head, thin curling crimson petals, long curved gold stamens, cream sclera + amber eye, faded charcoal suit, cream/tan old-style badge. Older, desaturated sibling of IRIS (secretly the v1 remnant), friendly not evil.
 - Style: American cartoon, dark outlines, cel shading with one shadow tone. Same framing/pose/outfit layout; eye ~40% from top.
 - States: thinking = petals rotated ~25deg, eye glancing up/side; happy = open eye with smile-squint lower lid, sparkle, blush; uneasy = petals half-closed like a shut aperture, heavy lid, sweat drop; glitch = slice displacement, RGB split, pixel blocks.
-- Caveats: outlines are thinner than "thick bold" at small sizes; LYCORIS happy is subtle; LYCORIS stamens near the top may be slightly clipped by the hexagon.
+- Caveats: outlines are thinner than "thick bold" at small sizes; LYCORIS happy is subtle. (Stamens/petals are no longer clipped by the hexagon: they pop out of the frame.) A few small enclosed dark pockets between LYCORIS petals stay opaque (the keying keeps pockets near the eye: the pupil is background-coloured).
 
 ## Prompts (shared prefix for states)
 Common: "Use the image generation tool to create ONE image. Keep the EXACT same character, pose, framing, camera, proportions, outfit, line weight, palette and cel-shading style as the attached reference image (head+shoulders bust, eye at about 40% from top, solid flat #0c0e11 background, no text). Only change what is described. Save as <state>.png ..." plus per-state text:
