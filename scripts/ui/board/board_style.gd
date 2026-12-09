@@ -9,7 +9,7 @@ extends RefCounted
 ## Cork: dark, desaturated — a board in a dim room, not a cheerful pinboard.
 const CORK_DARK := Color("17120e")
 const CORK_MID := Color("2b2119")
-const CORK_LIGHT := Color("4a3a2b")
+const CORK_LIGHT := Color("3d3125")    # (was 4a3a2b: fewer bright flecks — less texture noise)
 ## Lamp light pooled at the top of the board (cold white) and the room around it.
 const LAMP := Color(0.78, 0.86, 0.95, 0.10)
 const VIGNETTE := Color(0.0, 0.0, 0.0, 0.78)
@@ -20,13 +20,15 @@ const PAPER := Color("c9c6bc")
 const PAPER_HYP := Color("c2ae82")
 const PAPER_PHOTO := Color("d4d1c9")
 const PAPER_PRINT := Color("c4c7c4")
-const PAPER_RULE := Color(0.25, 0.42, 0.62, 0.20)   # index-card ruled lines
-const PAPER_RULE_RED := Color(0.70, 0.16, 0.16, 0.55)
+const PAPER_RULE := Color(0.25, 0.42, 0.62, 0.10)   # index-card ruled lines (faint: less noise under the text)
+const PAPER_RULE_RED := Color(0.70, 0.16, 0.16, 0.38)
+## Paper grain over the cards (alpha of BoardStyle.grain_texture()).
+const GRAIN_A := 0.035
 const PAPER_SHADOW := Color(0, 0, 0, 0.62)
 
 ## Ink on paper (high contrast with PAPER: text stays readable).
 const INK := Color("1b1e23")
-const INK_SOFT := Color("4a4f57")
+const INK_SOFT := Color("383c43")       # times / secondary lines: players compare them (was 4a4f57)
 const INK_STAMP := Color("23405f")      # typed / stamped source label
 const INK_RED := Color("9c1f1c")        # hypothesis stamp, red border
 
@@ -39,6 +41,14 @@ const PIN_COLORS := [Color("b8231f"), Color("a52a22"), Color("c7c2b4"), Color("b
 const PIN_HYP := Color("b8231f")
 const TIE_PIN := Color("d0322b")        # small pins holding a thread end (draft)
 const TIE_PIN_SET := Color("9a2420")    # ...of a formed hypothesis link
+
+## A new conclusion in focus (after a successful inference): warm lamp light
+## around the conclusion and its sources; everything else dims (FOCUS_DIM).
+const FOCUS := Color("ffd98a")
+const FOCUS_DIM := Color(0.42, 0.42, 0.44)
+
+## Card weight (BoardCard): picked-up scale, shadow at rest / lifted.
+const LIFT_SCALE := 0.035
 
 ## Selection uses IRIS cyan (the system highlights what you pick), failure red.
 const SELECT := Color("6fd3e0")
@@ -98,13 +108,14 @@ static func cork_texture() -> Texture2D:
 		for x in n:
 			var va := a.get_pixel(x, y).r
 			var vb := b.get_pixel(x, y).r
-			var t := clampf(0.25 + va * 0.45 + (vb - 0.5) * 0.55, 0.0, 1.0)
+			# calmer than before: smaller granule contrast, no bright specks
+			var t := clampf(0.25 + va * 0.42 + (vb - 0.5) * 0.32, 0.0, 1.0)
 			var c := CORK_DARK.lerp(CORK_MID, t * 1.4) if t < 0.7 else CORK_MID.lerp(CORK_LIGHT, (t - 0.7) * 1.6)
 			var r := rng.randf()
-			if r < 0.035:
-				c = c.darkened(0.45)
-			elif r > 0.985:
-				c = c.lightened(0.18)
+			if r < 0.03:
+				c = c.darkened(0.3)
+			elif r > 0.995:
+				c = c.lightened(0.06)
 			img.set_pixel(x, y, c)
 	_cork = ImageTexture.create_from_image(img)
 	return _cork

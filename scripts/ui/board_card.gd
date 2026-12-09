@@ -14,6 +14,12 @@ extends PanelContainer
 ## Look: a sheet of paper drawn slightly tilted (per-id, stable) with a soft
 ## shadow; the content (text) is NOT rotated, so it stays crisp. The push-pin
 ## and the threads are drawn by BoardCanvas's top layer at pin_point().
+##
+## Weight (all through Motion: instant with reduce motion): pressing a card
+## picks it up (scale + a longer shadow), letting go sets it down with a small
+## overshoot (settle()); a card another card hovers over leans up to take it
+## (snap), and gives a short dip when it is dropped on (thunk()). Focus
+## (EvidenceBoard.focus_on): focused cards get a warm glow, the rest dim.
 
 signal clicked(card: BoardCard)
 signal dropped_on(from_id: String, to_id: String)
@@ -39,7 +45,15 @@ var flagged := false:
 		flagged = v
 		queue_redraw()
 
+## 1 = in focus (warm glow), -1 = dimmed (another conclusion is in focus), 0 = normal.
+var focus_state := 0:
+	set(v):
+		focus_state = v
+		queue_redraw()
+
 var _stamps: Array = []
+var _lift := 0.0          # 0 rest .. 1 picked up; < 0 pressed down (thunk)
+var _lift_tw: Tween
 var _pressing := false
 var _drop_hover := false
 var _hover := false
@@ -136,23 +150,34 @@ func pin_point() -> Vector2:
 
 func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, size)
-	var lifted := _hover or selected
+	# how high the sheet is off the cork: hover / selection lift it a little,
+	# holding it (picked up) more; a thunk presses it flat
+	var h := clampf(maxf(_lift, 0.45 if (_hover or selected) else 0.0) + minf(_lift, 0.0), -1.0, 1.0)
 	# paper, tilted around the centre; card-local coordinates inside
 	draw_set_transform_matrix(Transform2D(tilt, size * 0.5) * Transform2D(0.0, -size * 0.5))
+	if focus_state > 0:
+		var glow := StyleBoxFlat.new()
+		glow.bg_color = Color(BoardStyle.FOCUS, 0.0)
+		glow.shadow_color = Color(BoardStyle.FOCUS, 0.55)
+		glow.shadow_size = 16
+		glow.set_corner_radius_all(4)
+		draw_style_box(glow, r)
 	var paper := StyleBoxFlat.new()
 	paper.bg_color = _paper_color()
 	if flagged:
 		paper.bg_color = paper.bg_color.lerp(BoardStyle.BAD_PAPER, 0.4)
 	paper.set_corner_radius_all(2)
 	paper.shadow_color = BoardStyle.PAPER_SHADOW
-	paper.shadow_size = 10 if lifted else 6
-	paper.shadow_offset = Vector2(3, 7) if lifted else Vector2(2, 4)
+	paper.shadow_size = int(round(lerpf(6.0, 16.0, maxf(h, 0.0)) if h >= 0.0 else lerpf(6.0, 2.0, -h)))
+	paper.shadow_offset = Vector2(2, 4).lerp(Vector2(5, 12), maxf(h, 0.0)) if h >= 0.0 else Vector2(2, 4).lerp(Vector2(1, 1), -h)
 	paper.anti_aliasing = true
 	draw_style_box(paper, r)
-	draw_texture_rect(BoardStyle.grain_texture(), r, true, Color(1, 1, 1, 0.07))
+	draw_texture_rect(BoardStyle.grain_texture(), r, true, Color(1, 1, 1, BoardStyle.GRAIN_A))
 	_draw_paper(r)
 	# a slightly darker edge, like a sheet's cut
 	draw_rect(r, Color(0, 0, 0, 0.18), false, 1.0, true)
+	if focus_state > 0:
+		draw_rect(r.grow(2.0), Color(BoardStyle.FOCUS, 0.9), false, 2.0, true)
 	if flagged or selected or _drop_hover:
 		var o := StyleBoxFlat.new()
 		o.draw_center = false
@@ -197,12 +222,18 @@ func _notification(what: int) -> void:
 			_hover = true
 			queue_redraw()
 		NOTIFICATION_MOUSE_EXIT, NOTIFICATION_DRAG_END:
+			var was_pressing := _pressing
 			_pressing = false
 			_hover = false
-			_drop_hover = false
+			if _drop_hover:
+				_drop_hover = false
+				_set_lift(0.0, 0.12)
 			queue_redraw()
 			if what == NOTIFICATION_DRAG_END:
 				modulate.a = 1.0
+				_set_lift(0.0, 0.18, Tween.TRANS_BACK)
+			elif was_pressing:
+				_set_lift(0.0, 0.14)
 		NOTIFICATION_DRAG_BEGIN:
 			var d = get_viewport().gui_get_drag_data()
 			if d is Dictionary and d.get("id", "") == item_id and d.get("mode", "") == "move":
@@ -215,8 +246,10 @@ func _gui_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
 		if ev.pressed:
 			_pressing = true
+			_set_lift(1.0, 0.08)          # pick it up
 		elif _pressing:
 			_pressing = false
+			_set_lift(0.0, 0.16, Tween.TRANS_BACK)   # put it back down
 			clicked.emit(self)
 			accept_event()
 	elif ev.is_action_pressed("ui_accept") and has_focus():
@@ -270,6 +303,7 @@ func _can_drop_data(_at: Vector2, d: Variant) -> bool:
 	var ok: bool = d is Dictionary and d.get("board", false) and d.get("id", "") != item_id
 	if ok != _drop_hover:
 		_drop_hover = ok
+		_set_lift(0.6 if ok else 0.0, 0.1)   # snap: the target leans up to take the card
 		queue_redraw()
 	return ok
 
@@ -277,4 +311,42 @@ func _can_drop_data(_at: Vector2, d: Variant) -> bool:
 func _drop_data(_at: Vector2, d: Variant) -> void:
 	_drop_hover = false
 	queue_redraw()
+	thunk()
 	dropped_on.emit(d.id, item_id)
+
+
+# ---------------------------------------------------------------- weight
+
+## How far the card is lifted (tests): 0 rest, 1 picked up, < 0 pressed flat.
+func lift() -> float:
+	return _lift
+
+
+## Set down after a move: from picked-up to rest with a small overshoot.
+func settle() -> void:
+	_apply_lift(1.0)
+	_set_lift(0.0, 0.2, Tween.TRANS_BACK)
+
+
+## Something was dropped on it / pinned to it: a short dip, then back.
+func thunk() -> void:
+	_apply_lift(-0.8)
+	_set_lift(0.0, 0.16)
+
+
+func _set_lift(v: float, dur: float, trans := Tween.TRANS_CUBIC) -> void:
+	if _lift_tw != null:
+		_lift_tw.kill()
+		_lift_tw = null
+	var d := Motion.t(dur)
+	if d <= 0.0 or not is_inside_tree():
+		_apply_lift(v)
+		return
+	_lift_tw = create_tween().set_ease(Tween.EASE_OUT).set_trans(trans)
+	_lift_tw.tween_method(_apply_lift, _lift, v, d)
+
+
+func _apply_lift(v: float) -> void:
+	_lift = v
+	scale = Vector2.ONE * (1.0 + BoardStyle.LIFT_SCALE * v)
+	queue_redraw()
