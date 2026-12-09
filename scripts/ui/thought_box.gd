@@ -12,10 +12,14 @@ extends Control
 ## shortens the sidebar / chat / inspector to end at the zone's top and keeps
 ## the chat's bottom row (typing line + choices) clear of the protrusion.
 ##
-## Thoughts: consecutive 思考 lines form one "burst" and stack (at most
-## MAX_LINES, older ones dimmed / scrolled); the next burst replaces them.
-## Each line is revealed like game dialogue (THOUGHT_CPS chars/s; F = fast mode
-## and R = reduce motion show it at once; a click on the text finishes it).
+## Thoughts (AVG style): ONE line is shown at a time; each new 思考 line
+## replaces the previous one (consecutive lines still form one "burst" for the
+## pulse / sound). Each line is revealed like game dialogue (THOUGHT_CPS
+## chars/s; F = fast mode and R = reduce motion show it at once). Then the
+## script WAITS (wait_advance()) until the player advances: a click on the
+## zone (not a drag that selects text), Space or Enter (main.gd). A blinking
+## ▼ (MORE_MARK) shows while the zone waits. A click during the reveal first
+## finishes the line. Fast mode (F) advances by itself after FAST_ADVANCE s.
 ## The portrait is "thinking" while a line reveals. A thought stays until the
 ## next one, a new session, or THOUGHT_HOLD seconds after the conversation has
 ## moved on (note_message()); hovering the text keeps it.
@@ -38,6 +42,8 @@ extends Control
 
 signal history_toggled(open: bool)
 signal reveal_done
+## The player advanced past the waiting line (click / Space / Enter / fast mode).
+signal advanced
 
 ## Zone height = window height x ZONE_RATIO (narrow: ZONE_RATIO_NARROW), clamped
 ## to [ZONE_MIN_H, ZONE_MAX_H]; the portrait is PORTRAIT_RATIO x that, at most
@@ -59,8 +65,18 @@ const TEXT_PAD_Y_NARROW := 11.0
 const PLATE_GAP := 10.0
 const PLATE_GAP_NARROW := 7.0
 const CHAMFER := 18.0         # cut corner at the zone's top-right
-const MAX_LINES := 4
+## Lines on screen at once (AVG style: one; the rest is in the history).
+const MAX_LINES := 1
 const THOUGHT_CPS := 45.0
+## Fast mode (F): a waiting line advances by itself after this many seconds
+## (x GameState.text_speed).
+const FAST_ADVANCE := 0.6
+## A press + release that moves less than this (px) is a click (advances);
+## more is a drag (text selection, never advances).
+const CLICK_SLOP := 6.0
+## ▼ blink period (s); steady with reduce motion.
+const MORE_BLINK := 0.5
+const MORE_MARK := "▼"
 const THOUGHT_HOLD := 18.0
 const IDLE_MIN := 20.0
 const IDLE_MAX := 40.0
@@ -147,6 +163,12 @@ var _held := 0.0
 var _hovering := false
 var _idle_left := 0.0
 var _idle_line := {}
+var _waiting := false              # the script waits for the player to advance
+var _auto_left := -1.0             # fast-mode auto-advance countdown
+var _more: Label                   # ▼
+var _more_t := 0.0
+var _click_area: Control           # the zone band right of the portrait: click = advance
+var _press := {}                   # {pos, skipped} of the current left press in the zone
 
 
 func _init() -> void:
@@ -194,6 +216,12 @@ static func geometry(vp: Vector2, narrow: bool) -> Dictionary:
 
 func _build() -> void:
 	speakers[IRIS] = {"name": "IRIS", "head": tr("UI_THOUGHT_HEAD"), "color": MOODS.calm, "shape": "iris", "sound": "think"}
+	# lowest: a click anywhere on the zone band (that nothing above takes) advances
+	_click_area = Control.new()
+	_click_area.name = "ClickArea"
+	_click_area.mouse_filter = Control.MOUSE_FILTER_STOP
+	_click_area.gui_input.connect(_on_zone_input)
+	add_child(_click_area)
 	portrait = IrisPortrait.new()
 	portrait.name = "Portrait"
 	portrait.tooltip_text = tr("UI_THOUGHTS_TIP")
@@ -229,7 +257,7 @@ func _build() -> void:
 	bubble.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	bubble.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	bubble.mouse_filter = Control.MOUSE_FILTER_PASS
-	bubble.gui_input.connect(_on_text_input)
+	bubble.gui_input.connect(_on_zone_input)
 	add_child(bubble)
 	_bubble_list = VBoxContainer.new()
 	_bubble_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -243,6 +271,14 @@ func _build() -> void:
 	_idle_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_idle_label.clip_text = true
 	add_child(_idle_label)
+
+	_more = Label.new()
+	_more.name = "More"
+	_more.text = MORE_MARK
+	_more.theme_type_variation = UITheme.V_MONO_DIM
+	_more.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_more.visible = false
+	add_child(_more)
 
 	# history: a transparent click-catcher (click outside closes) + the panel
 	_catcher = Control.new()
@@ -433,6 +469,11 @@ func place(g: Dictionary, narrow: bool) -> void:
 	bubble.size = body.size
 	_idle_label.position = body.position
 	_idle_label.size = body.size
+	_more.size = _more.get_combined_minimum_size()
+	_more.position = (body.end - _more.size - Vector2(2, 0)).round()
+	var zt: float = g.zone_top
+	_click_area.position = Vector2(float(g.frame_right), zt)
+	_click_area.size = Vector2(maxf(size.x - float(g.frame_right), 0.0), maxf(size.y - zt, 0.0))
 	_build_outline()
 	_place_history()
 	_fit_lines.call_deferred()
@@ -548,7 +589,7 @@ func add_thought(text: String, spans: Array, new_burst: bool, source: Dictionary
 	lbl.theme_type_variation = UITheme.V_THOUGHT
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
-	lbl.gui_input.connect(_on_text_input)
+	lbl.gui_input.connect(_on_label_input.bind(lbl))
 	row.add_child(lbl)
 	_bubble_list.add_child(row)
 	_bubble_lines.append({"row": row, "label": lbl})
@@ -598,6 +639,7 @@ func idle_text() -> String:
 func clear_bubble() -> void:
 	_token += 1
 	skip_reveal()
+	_release_wait()
 	_clear_lines()
 	_current = false
 	bubble.visible = false
@@ -713,22 +755,121 @@ func _end_reveal() -> void:
 	_revealing = false
 	_reveal_label = null
 	_update_face()
+	_update_more()
 	reveal_done.emit()
 
 
-## A click on the text while it reveals finishes it.
-func _on_text_input(ev: InputEvent) -> void:
-	if _revealing and ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+# ---------------------------------------------------------------- advancing (AVG)
+
+## Waits until the player advances past the current line (after its reveal).
+## Returns at once when there is nothing on screen to wait for.
+func wait_advance() -> void:
+	if not _current:
+		return
+	_waiting = true
+	_auto_left = -1.0
+	_update_more()
+	await advanced
+
+
+func is_waiting() -> bool:
+	return _waiting
+
+
+## Something a click / Space / Enter would act on (finish a reveal or advance).
+func can_advance() -> bool:
+	return _revealing or _waiting
+
+
+## The player's "next": finishes a revealing line first, else advances past the
+## waiting line. Returns true if it did something.
+func advance() -> bool:
+	if _revealing:
 		skip_reveal()
+		return true
+	if _waiting:
+		_release_wait()
+		return true
+	return false
+
+
+func _release_wait() -> void:
+	if not _waiting:
+		return
+	_waiting = false
+	_auto_left = -1.0
+	_update_more()
+	advanced.emit()
+
+
+## ▼ is shown while a fully revealed line waits for the player.
+func more_shown() -> bool:
+	return _more != null and _more.visible
+
+
+func _update_more() -> void:
+	if _more == null:
+		return
+	var on := _waiting and not _revealing
+	if on != _more.visible:
+		_more.visible = on
+		_more_t = 0.0
+		_more.modulate.a = 1.0
+	_more.add_theme_color_override("font_color", color())
+
+
+## Zone background / bubble: press finishes a reveal; a click (press + release
+## without moving) advances.
+func _on_zone_input(ev: InputEvent) -> void:
+	if not (ev is InputEventMouseButton) or ev.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if ev.pressed:
+		_press = {"pos": _mouse(ev), "skipped": _revealing}
+		if _revealing:
+			skip_reveal()
+	else:
+		if not _press.is_empty() and not _press.skipped and _mouse(ev).distance_to(_press.pos) <= CLICK_SLOP:
+			advance()
+		_press = {}
+
+
+## On the thought text: the same, but a drag that selected text (to mark a
+## clue) never advances.
+func _on_label_input(ev: InputEvent, lbl: RichTextLabel) -> void:
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed \
+			and is_instance_valid(lbl) and lbl.get_selected_text() != "":
+		_press = {}
+		return
+	_on_zone_input(ev)
+
+
+func _mouse(ev: InputEventMouseButton) -> Vector2:
+	return ev.global_position if ev.global_position != Vector2.ZERO else ev.position
 
 
 func _process(delta: float) -> void:
 	if bubble == null or _geo.is_empty():
 		return
+	# fast mode: a waiting line advances by itself
+	if _waiting and not _revealing and Motion.fast:
+		if _auto_left < 0.0:
+			var gs := get_node_or_null("/root/GameState")
+			_auto_left = FAST_ADVANCE * (float(gs.text_speed) if gs != null else 1.0)
+		_auto_left -= delta
+		if _auto_left <= 0.0:
+			advance()
+	else:
+		_auto_left = -1.0
+	# ▼ blinks (only touches the label when its phase flips)
+	if _more.visible:
+		_more_t += delta
+		var a := 1.0 if Motion.reduced() or int(_more_t / MORE_BLINK) % 2 == 0 else 0.25
+		if _more.modulate.a != a:
+			_more.modulate.a = a
 	var tr_: Rect2 = _geo.text
 	_hovering = _current and tr_.grow(6.0).has_point(get_local_mouse_position())
 	if _current:
-		if not _hovering and not _revealing and not history.visible:
+		if not _hovering and not _revealing and not _waiting and not history.visible:
 			_held += delta
 			var hold := THOUGHT_HOLD * (0.5 if Motion.fast else 1.0)
 			if _moved and _held >= hold:
@@ -741,7 +882,7 @@ func _process(delta: float) -> void:
 
 ## The current thought gives way to the idle line (it stays in the history).
 func release() -> void:
-	if not _current:
+	if not _current or _waiting:
 		return
 	skip_reveal()
 	_current = false

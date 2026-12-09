@@ -28,6 +28,43 @@ func _think(main: Control, text: String, spans := []) -> void:
 	await main._add_message({"kind": "think", "speaker": "思考", "name": "思考", "text": text, "spans": spans, "attrs": {}})
 
 
+func _mouse_ev(main: Control, p: Vector2, pressed: bool) -> InputEventMouseButton:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = pressed
+	ev.position = p
+	ev.global_position = p
+	return ev
+
+
+## A real left click through the viewport (GUI routing included).
+func _click(main: Control, p: Vector2) -> void:
+	var mm := InputEventMouseMotion.new()
+	mm.position = p
+	mm.global_position = p
+	main.get_viewport().push_input(mm)
+	main.get_viewport().push_input(_mouse_ev(main, p, true))
+	await process_frame
+	main.get_viewport().push_input(_mouse_ev(main, p, false))
+	await process_frame
+
+
+func _drag(main: Control, a: Vector2, b: Vector2, lbl: RichTextLabel) -> void:
+	main.get_viewport().push_input(_mouse_ev(main, a, true))
+	await process_frame
+	for i in 6:
+		var mm := InputEventMouseMotion.new()
+		mm.position = a.lerp(b, (i + 1) / 6.0)
+		mm.global_position = mm.position
+		mm.button_mask = MOUSE_BUTTON_MASK_LEFT
+		main.get_viewport().push_input(mm)
+		await process_frame
+	if lbl.get_selected_text() == "":
+		lbl.select_all()   # headless: RichTextLabel may not track drag selection without a font server
+	main.get_viewport().push_input(_mouse_ev(main, b, false))
+	await process_frame
+
+
 func _key(main: Control, code: Key) -> void:
 	var ev := InputEventKey.new()
 	ev.keycode = code
@@ -69,7 +106,8 @@ func _run() -> void:
 	await _think(main, "乙")
 	await _think(main, "丙")
 	check(box.get_child_count() == rows, "no log rows for thoughts")
-	check(tb.bubble_texts().slice(-3) == ["甲", "乙", "丙"], "consecutive thoughts stack in one bubble %s" % [tb.bubble_texts()])
+	check(tb.bubble_texts() == ["丙"], "AVG: one thought line on screen at a time %s" % [tb.bubble_texts()])
+	check(tb.entries.slice(-3).map(func(e): return e.text) == ["甲", "乙", "丙"], "every line is still in the history")
 	await main._add_message({"kind": "human", "speaker": "lin", "name": "林以真", "text": "嗯", "spans": [], "attrs": {}})
 	await _think(main, "丁")
 	check(tb.bubble_texts() == ["丁"], "a thought after another message replaces the bubble %s" % [tb.bubble_texts()])
@@ -193,20 +231,84 @@ func _run() -> void:
 	root.size = Vector2i(1280, 720)
 	await _frames(6)
 
-	# ---- dialogue reveal: thinking face while the line appears; a click finishes it
+	# ---- AVG advance: reveal -> click finishes it -> ▼ -> the script waits -> click / Space advances
 	main._fast = false
 	Prefs.reduce_motion = false
 	await main._add_message({"kind": "human", "speaker": "lin", "name": "林以真", "text": "嗯？", "spans": [], "attrs": {}})
 	main._thought_burst = false
-	tb.add_thought("這一行會慢慢出現，像遊戲裡的對話框。", [], true, {"kind": "think"}, "測試", "")
+	var done := [0]
+	var post := func(text: String, spans := []) -> void:
+		await _think(main, text, spans)
+		done[0] += 1
+	post.call("這一行會慢慢出現，像遊戲裡的對話框。")
 	check(tb.is_revealing() and tb.last_label().visible_ratio < 1.0 and tb.portrait.state == "thinking", "a thought reveals over time; portrait is thinking")
+	check(not tb.more_shown(), "no ▼ while the line is still revealing")
 	await _frames(3)
-	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
-	click.pressed = true
-	tb._on_text_input(click)
-	check(not tb.is_revealing() and tb.last_label().visible_ratio == 1.0 and tb.portrait.state == "neutral", "clicking the text finishes the reveal; portrait back to neutral")
+	var g0 := ThoughtBox.geometry(main.size, false)
+	var zone_pt := Vector2(float(g0.frame_right) + 6.0, float(g0.zone_top) + float(g0.zone_h) * 0.6)
+	await _click(main, zone_pt)
+	check(not tb.is_revealing() and tb.last_label().visible_ratio == 1.0 and tb.portrait.state == "neutral", "a click on the zone finishes the reveal; portrait back to neutral")
+	check(tb.is_waiting() and tb.more_shown() and done[0] == 0, "then ▼ shows and the script waits (does not continue)")
+	await create_timer(1.2).timeout
+	check(tb.is_waiting() and done[0] == 0, "the script still waits 1.2 s later (no auto-advance without F)")
+	var a0: float = tb._more.modulate.a
+	var blinked := false
+	var tb0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - tb0 < 1500 and not blinked:
+		await process_frame
+		blinked = blinked or tb._more.modulate.a != a0
+	check(blinked, "▼ blinks")
+	await _click(main, zone_pt)
+	await _frames(3)
+	check(done[0] == 1 and not tb.is_waiting() and not tb.more_shown(), "a click on the zone advances: the script continues")
+	# a drag that selects text on the line does NOT advance; marking works while waiting
+	main._thought_burst = false
+	post.call("第二行裡有線索。", [{"id": "predecessor", "from": 5, "to": 7}])
+	tb.skip_reveal()
+	await _frames(2)
+	var l2: RichTextLabel = tb.last_label()
+	var lr := l2.get_global_rect()
+	await _drag(main, lr.position + Vector2(4, lr.size.y * 0.5), lr.position + Vector2(minf(lr.size.x - 4.0, 120.0), lr.size.y * 0.5), l2)
+	check(tb.is_waiting() and done[0] == 1, "dragging over the text (selection) does not advance")
+	check(l2.get_selected_text() != "" and main._last_selected == l2, "the drag left a selection to mark (%s)" % l2.get_selected_text())
+	var clues_before: int = gs.clues.size()
+	_key(main, KEY_E)
+	check(gs.clues.has("predecessor") and gs.clues.size() == clues_before + 1 and tb.is_waiting() and done[0] == 1, "E marks the selected clue in the waiting line, without advancing")
+	await _click(main, lr.get_center())
+	await _frames(3)
+	check(done[0] == 2, "a plain click on the text advances")
+	# Space / Enter (before any focused button)
+	for k in [KEY_SPACE, KEY_ENTER]:
+		main._thought_burst = false
+		post.call("鍵盤也可以。")
+		await _frames(2)
+		var ev := InputEventKey.new()
+		ev.keycode = k
+		ev.pressed = true
+		main._input(ev)          # 1st: finishes the reveal
+		check(not tb.is_revealing() and tb.is_waiting(), "%s finishes the reveal first" % OS.get_keycode_string(k))
+		main._input(ev)          # 2nd: advances
+		await _frames(3)
+		check(not tb.is_waiting(), "%s advances" % OS.get_keycode_string(k))
+	check(done[0] == 4, "both keyed lines continued the script (%d)" % done[0])
+	# the board has the keys: Enter does not advance behind it
+	main._thought_burst = false
+	post.call("推論板打開時。")
+	tb.skip_reveal()
+	main.board.open()
+	var ent := InputEventKey.new()
+	ent.keycode = KEY_ENTER
+	ent.pressed = true
+	main._input(ent)
+	check(tb.is_waiting(), "Enter does not advance while the board is open")
+	main.board.close()
+	tb.advance()
+	await _frames(2)
+	# fast mode: advances by itself, quickly
 	main._fast = true
+	var t0 := Time.get_ticks_msec()
+	await _think(main, "快轉時自己往下走。")
+	check(Time.get_ticks_msec() - t0 < 1500 and not tb.is_waiting(), "fast mode (F): the line shows at once and advances by itself (%d ms)" % (Time.get_ticks_msec() - t0))
 	tb.add_thought("快轉時直接顯示。", [], false, {"kind": "think"}, "測試", "")
 	check(not tb.is_revealing() and tb.last_label().visible_ratio == 1.0, "fast mode (F): the line shows at once")
 
@@ -262,9 +364,12 @@ func _run() -> void:
 	# ---- reduce motion: the bubble is fully shown at once
 	Prefs.reduce_motion = true
 	main._fast = false
-	await _think(main, "減少動態")
+	post.call("減少動態")
+	await _frames(2)
 	check(tb.bubble.modulate.a == 1.0 and tb.portrait.pulse == 0.0 and not tb.is_revealing(), "reduce motion: no fade / pulse / reveal")
 	check(not tb.portrait.is_processing(), "reduce motion: the portrait does not animate")
+	check(tb.is_waiting() and tb.more_shown() and tb._more.modulate.a == 1.0, "reduce motion: still waits for the player (▼ steady)")
+	tb.advance()
 	Prefs.reduce_motion = false
 	main._fast = true
 

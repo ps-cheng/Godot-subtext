@@ -358,6 +358,13 @@ func _input(event: InputEvent) -> void:
 		capture.cancel()
 		_toggle_board()
 		get_viewport().set_input_as_handled()
+	# Space / Enter = next thought line (AVG), before any focused button sees it
+	elif event is InputEventKey and event.pressed and not event.echo \
+			and event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER] \
+			and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+		if _zone_keys_ok() and thought_box.can_advance():
+			thought_box.advance()
+			get_viewport().set_input_as_handled()
 	# right-click = capture the hotspot under the cursor, unless it is on
 	# selected text (then the label marks the text, as before)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
@@ -368,6 +375,12 @@ func _input(event: InputEvent) -> void:
 			return
 		if capture_at(p):
 			get_viewport().set_input_as_handled()
+
+
+## Space / Enter go to the IRIS zone unless something modal has the keys
+## (board: Enter picks cards; capture mode; end screens).
+func _zone_keys_ok() -> bool:
+	return not overlay.visible and not board.is_open() and not capture.active
 
 
 func _toggle_thoughts() -> void:
@@ -945,7 +958,9 @@ func _tag_message(panel: Control, m: Dictionary) -> void:
 
 
 ## Internal monologue: not written into the chat log — it goes to the IRIS
-## zone (bottom). Consecutive thoughts stack; waits until the line has revealed.
+## zone (bottom), one line at a time. The script waits until the line has
+## revealed AND the player advanced (click on the zone / Space / Enter; fast
+## mode advances by itself) — AVG style.
 func _add_thought(m: Dictionary) -> void:
 	var session := ""
 	if not _live.is_empty():
@@ -953,8 +968,7 @@ func _add_thought(m: Dictionary) -> void:
 	var src := {"kind": "think", "who": tr("UI_THOUGHT_SOURCE"), "when": _live.get("clock", "")}
 	thought_box.add_thought(m.text, m.get("spans", []), not _thought_burst, src, session, _stamp(_live))
 	_thought_burst = true
-	if thought_box.is_revealing():
-		await thought_box.reveal_done
+	await thought_box.wait_advance()
 
 
 func _build_thought_box() -> void:
