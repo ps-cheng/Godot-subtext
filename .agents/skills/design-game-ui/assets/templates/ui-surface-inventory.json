@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "project": "replace-with-project-name",
+  "actions": {
+    "confirm": [
+      "Enter",
+      "GamepadSouth",
+      "tap"
+    ],
+    "cancel": [
+      "Escape",
+      "GamepadEast",
+      "back-gesture"
+    ],
+    "pause": [
+      "Escape",
+      "GamepadStart"
+    ],
+    "navigate": [
+      "arrow-keys",
+      "dpad",
+      "left-stick",
+      "pointer",
+      "touch"
+    ]
+  },
+  "surfaces": [
+    {
+      "id": "gameplay-hud",
+      "classification": "persistent-gameplay-hud",
+      "visibility": "during active gameplay",
+      "priority": "critical",
+      "input_owner": "game",
+      "allowed_game_actions": [
+        "move",
+        "aim",
+        "interact"
+      ],
+      "simulation": "running",
+      "camera": "enabled",
+      "pointer_lock": "on-if-required",
+      "initial_focus": null,
+      "confirm": null,
+      "cancel": "pause",
+      "supported_inputs": [
+        "keyboard-mouse",
+        "gamepad",
+        "touch-if-targeted"
+      ],
+      "safe_zone_notes": "Keep center and lower-middle clear."
+    },
+    {
+      "id": "inventory",
+      "classification": "blocking-overlay",
+      "visibility": "player opens inventory",
+      "priority": "high",
+      "input_owner": "ui",
+      "allowed_game_actions": [],
+      "simulation": "paused-or-project-specific",
+      "camera": "disabled",
+      "pointer_lock": "released",
+      "initial_focus": "last-inventory-slot-or-first-valid-slot",
+      "confirm": "inspect-or-equip",
+      "cancel": "close-inventory",
+      "supported_inputs": [
+        "keyboard-mouse",
+        "gamepad",
+        "touch-if-targeted"
+      ],
+      "safe_zone_notes": "Blocking surface may use more space but preserve scene context when useful."
+    }
+  ]
+}

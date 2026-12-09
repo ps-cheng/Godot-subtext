@@ -1,0 +1,6 @@
+interface:
+  display_name: "Game UI Director"
+  short_description: "Design, polish, and audit playable game UI"
+  default_prompt: "Use $design-game-ui to improve this game's visual direction, UI assets, interaction feedback, responsiveness, and in-engine QA."
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,96 @@
+/* Requires interaction-tokens.css. Adapt material variables per project. */
+.game-button {
+  --button-text: var(--ui-text-primary);
+  --button-text-hover: #ffffff;
+  --button-text-pressed: var(--ui-text-primary);
+  --button-surface-top: var(--ui-surface-top);
+  --button-surface-bottom: var(--ui-surface-bottom);
+  --button-edge: var(--ui-edge);
+  --button-edge-hover: var(--ui-edge-hover);
+  --button-focus: var(--ui-edge-focus);
+  --button-selected: var(--ui-edge-selected);
+  --button-depth-edge: #0d1014;
+
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-block-size: 44px;
+  padding: 0.65rem 1rem;
+  color: var(--button-text);
+  font: inherit;
+  background: linear-gradient(180deg, var(--button-surface-top), var(--button-surface-bottom));
+  border: 1px solid var(--button-edge);
+  box-shadow:
+    0 4px 0 var(--button-depth-edge),
+    0 8px 18px rgb(0 0 0 / 0.28),
+    inset 0 1px 0 rgb(255 255 255 / 0.12);
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    transform var(--ui-motion-fast) var(--ui-ease-press),
+    filter var(--ui-motion-fast) var(--ui-ease-enter),
+    border-color var(--ui-motion-fast) var(--ui-ease-enter),
+    box-shadow var(--ui-motion-fast) var(--ui-ease-enter),
+    color var(--ui-motion-fast) var(--ui-ease-enter);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .game-button:hover:not(:disabled):not([aria-disabled="true"]) {
+    color: var(--button-text-hover);
+    border-color: var(--button-edge-hover);
+    filter: brightness(var(--ui-hover-brightness)) saturate(1.06);
+    transform: translate3d(0, var(--ui-hover-lift), 0) scale(1.005);
+    box-shadow:
+      0 5px 0 var(--button-depth-edge),
+      0 10px 22px rgb(0 0 0 / 0.32),
+      inset 0 1px 0 rgb(255 255 255 / 0.18);
+  }
+}
+
+.game-button:focus-visible,
+.game-button[data-gamepad-focus="true"] {
+  outline: var(--ui-focus-width) solid var(--button-focus);
+  outline-offset: var(--ui-focus-offset);
+}
+
+.game-button:active:not(:disabled),
+.game-button[data-pressed="true"] {
+  color: var(--button-text-pressed);
+  filter: brightness(var(--ui-press-brightness)) saturate(1.12);
+  transform: translate3d(0, var(--ui-press-depth), 0) scale(var(--ui-press-scale));
+  box-shadow:
+    0 1px 0 var(--button-depth-edge),
+    0 3px 8px rgb(0 0 0 / 0.24),
+    inset 0 2px 4px rgb(0 0 0 / 0.22);
+}
+
+.game-button[data-selected="true"] {
+  border-color: var(--button-selected);
+  box-shadow:
+    0 4px 0 var(--button-depth-edge),
+    0 0 0 1px var(--button-selected),
+    0 0 16px color-mix(in srgb, var(--button-selected) 42%, transparent);
+}
+
+.game-button:disabled,
+.game-button[aria-disabled="true"] {
+  opacity: var(--ui-disabled-opacity);
+  filter: grayscale(0.45);
+  cursor: not-allowed;
+  box-shadow: 0 2px 0 var(--button-depth-edge);
+}
+
+.game-button[data-loading="true"] {
+  cursor: progress;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-button:hover,
+  .game-button:active,
+  .game-button[data-pressed="true"] {
+    transform: none;
+  }
+}

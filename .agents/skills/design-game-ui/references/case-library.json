@@ -1,0 +1,292 @@
+{
+  "schema_version": 1,
+  "library_version": "0.1.0",
+  "updated_on": "2026-07-16",
+  "description": "Transferable game UI case studies. Text analysis only; do not clone proprietary art or trade dress.",
+  "cases": [
+    {
+      "id": "hades-reward-selection",
+      "title": "Hades — Reward Selection and Illustrated Hierarchy",
+      "product": "Hades",
+      "platforms": [
+        "pc",
+        "console"
+      ],
+      "genre": [
+        "action-roguelike"
+      ],
+      "surfaces": [
+        "reward-selection",
+        "dialog",
+        "combat-hud"
+      ],
+      "strengths": [
+        "illustrated hierarchy",
+        "fast choice scanning",
+        "controller feedback"
+      ],
+      "pattern_tags": [
+        "reward-choice",
+        "illustrated-frame",
+        "semantic-color",
+        "controller-focus"
+      ],
+      "file": "cases/hades-reward-selection.md",
+      "added_in": "0.1.0",
+      "reviewed_on": "2026-07-16",
+      "source_status": "seed-observation",
+      "observed_version": null,
+      "sources": [],
+      "status": "active"
+    },
+    {
+      "id": "persona-5-expressive-menu",
+      "title": "Persona 5 — Expressive Menu Composition",
+      "product": "Persona 5",
+      "platforms": [
+        "console",
+        "pc"
+      ],
+      "genre": [
+        "jrpg"
+      ],
+      "surfaces": [
+        "main-menu",
+        "party-menu",
+        "transitions"
+      ],
+      "strengths": [
+        "expressive typography",
+        "directional composition",
+        "menu-as-performance"
+      ],
+      "pattern_tags": [
+        "expressive-menu",
+        "asymmetry",
+        "motion-hierarchy",
+        "graphic-transition"
+      ],
+      "file": "cases/persona-5-expressive-menu.md",
+      "added_in": "0.1.0",
+      "reviewed_on": "2026-07-16",
+      "source_status": "seed-observation",
+      "observed_version": null,
+      "sources": [],
+      "status": "active"
+    },
+    {
+      "id": "dead-space-diegetic-hud",
+      "title": "Dead Space — Diegetic HUD and Spatial Interaction",
+      "product": "Dead Space",
+      "platforms": [
+        "console",
+        "pc"
+      ],
+      "genre": [
+        "survival-horror",
+        "third-person-action"
+      ],
+      "surfaces": [
+        "health-hud",
+        "inventory",
+        "world-space-display"
+      ],
+      "strengths": [
+        "diegetic integration",
+        "low-chrome tension",
+        "spatial continuity"
+      ],
+      "pattern_tags": [
+        "diegetic-ui",
+        "world-space",
+        "low-chrome",
+        "camera-aware"
+      ],
+      "file": "cases/dead-space-diegetic-hud.md",
+      "added_in": "0.1.0",
+      "reviewed_on": "2026-07-16",
+      "source_status": "seed-observation",
+      "observed_version": null,
+      "sources": [],
+      "status": "active"
+    },
+    {
+      "id": "destiny-2-inventory-navigation",
+      "title": "Destiny 2 — Controller-first Inventory Navigation",
+      "product": "Destiny 2",
+      "platforms": [
+        "console",
+        "pc"
+      ],
+      "genre": [
+        "online-action-rpg",
+        "looter-shooter"
+      ],
+      "surfaces": [
+        "inventory",
+        "loadout",
+        "item-tooltip"
+      ],
+      "strengths": [
+        "cursor-based controller input",
+        "progressive disclosure",
+        "item comparison"
+      ],
+      "pattern_tags": [
+        "inventory-grid",
+        "gamepad-cursor",
+        "tooltip-layering",
+        "rarity-hierarchy"
+      ],
+      "file": "cases/destiny-2-inventory-navigation.md",
+      "added_in": "0.1.0",
+      "reviewed_on": "2026-07-16",
+      "source_status": "seed-observation",
+      "observed_version": null,
+      "sources": [],
+      "status": "active"
+    },
+    {
+      "id": "into-the-breach-tactical-clarity",
+      "title": "Into the Breach — Tactical Preview and Consequence Clarity",
+      "product": "Into the Breach",
+      "platforms": [
+        "pc",
+        "console",
+        "mobile"
+      ],
+      "genre": [
+        "turn-based-tactics"
+      ],
+      "surfaces": [
+        "board-overlay",
+        "action-preview",
+        "unit-inspector"
+      ],
+      "strengths": [
+        "deterministic preview",
+        "target validity",
+        "low ambiguity"
+      ],
+      "pattern_tags": [
+        "tactical-preview",
+        "state-forecast",
+        "selection-context",
+        "board-readability"
+      ],
+      "file": "cases/into-the-breach-tactical-clarity.md",
+      "added_in": "0.1.0",
+      "reviewed_on": "2026-07-16",
+      "source_status": "seed-observation",
+      "observed_version": null,
+      "sources": [],
+      "status": "active"
+    },
+    {
+      "id": "slay-the-spire-card-feedback",
+      "title": "Slay the Spire — Card Selection and Target Feedback",
+      "product": "Slay the Spire",
+      "platforms": [
+        "pc",
+        "console",
+        "mobile"
+      ],
+      "genre": [
+        "deck-building-roguelike"
+      ],
+      "surfaces": [
+        "hand",
+        "card-detail",
+        "targeting"
+      ],
+      "strengths": [
+        "card affordance",
+        "cost visibility",
+        "target-mode feedback"
+      ],
+      "pattern_tags": [
+        "card-hover",
+        "inspect-confirm",
+        "target-line",
+        "disabled-cost"
+      ],
+      "file": "cases/slay-the-spire-card-feedback.md",
+      "added_in": "0.1.0",
+      "reviewed_on": "2026-07-16",
+      "source_status": "seed-observation",
+      "observed_version": null,
+      "sources": [],
+      "status": "active"
+    },
+    {
+      "id": "forza-horizon-racing-hud",
+      "title": "Forza Horizon — Peripheral High-speed HUD",
+      "product": "Forza Horizon series",
+      "platforms": [
+        "console",
+        "pc"
+      ],
+      "genre": [
+        "racing"
+      ],
+      "surfaces": [
+        "race-hud",
+        "route-guidance",
+        "event-feedback"
+      ],
+      "strengths": [
+        "high-speed readability",
+        "peripheral placement",
+        "stable numerals"
+      ],
+      "pattern_tags": [
+        "racing-hud",
+        "peripheral-info",
+        "route-cue",
+        "motion-readability"
+      ],
+      "file": "cases/forza-horizon-racing-hud.md",
+      "added_in": "0.1.0",
+      "reviewed_on": "2026-07-16",
+      "source_status": "seed-observation",
+      "observed_version": null,
+      "sources": [],
+      "status": "active"
+    },
+    {
+      "id": "animal-crossing-soft-ui",
+      "title": "Animal Crossing — Soft-touch Low-stress UI",
+      "product": "Animal Crossing series",
+      "platforms": [
+        "console"
+      ],
+      "genre": [
+        "life-simulation",
+        "cozy"
+      ],
+      "surfaces": [
+        "dialog",
+        "inventory",
+        "confirmation"
+      ],
+      "strengths": [
+        "friendly feedback",
+        "soft hierarchy",
+        "forgiving pacing"
+      ],
+      "pattern_tags": [
+        "cozy-ui",
+        "soft-motion",
+        "friendly-confirmation",
+        "icon-led"
+      ],
+      "file": "cases/animal-crossing-soft-ui.md",
+      "added_in": "0.1.0",
+      "reviewed_on": "2026-07-16",
+      "source_status": "seed-observation",
+      "observed_version": null,
+      "sources": [],
+      "status": "active"
+    }
+  ]
+}

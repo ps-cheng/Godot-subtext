@@ -1,0 +1,65 @@
+{
+  "baseUrl": "http://127.0.0.1:5173",
+  "outputDir": "artifacts/ui-captures",
+  "timeoutMs": 15000,
+  "deviceScaleFactor": 1,
+  "viewports": [
+    {
+      "name": "desktop-1440",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "desktop-low-height",
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "name": "mobile-portrait",
+      "width": 390,
+      "height": 844,
+      "isMobile": true,
+      "hasTouch": true
+    }
+  ],
+  "states": [
+    {
+      "name": "gameplay",
+      "path": "/?uiState=gameplay",
+      "waitFor": "[data-ui-ready=\"true\"]",
+      "actions": [],
+      "captureDelayMs": 100
+    },
+    {
+      "name": "primary-button-hover",
+      "path": "/?uiState=pause",
+      "waitFor": "[data-ui-ready=\"true\"]",
+      "viewports": [
+        "desktop-1440"
+      ],
+      "actions": [
+        {
+          "type": "hover",
+          "selector": "[data-testid=\"primary-action\"]"
+        }
+      ],
+      "captureDelayMs": 120
+    },
+    {
+      "name": "inventory-gamepad-focus",
+      "path": "/?uiState=inventory",
+      "waitFor": "[data-ui-ready=\"true\"]",
+      "actions": [
+        {
+          "type": "focus",
+          "selector": "[data-testid=\"inventory-slot-0\"]"
+        },
+        {
+          "type": "press",
+          "key": "ArrowRight"
+        }
+      ],
+      "captureDelayMs": 120
+    }
+  ]
+}

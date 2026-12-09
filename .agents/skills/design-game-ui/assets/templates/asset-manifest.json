@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "project": "replace-with-project-name",
+  "style_anchor": {
+    "id": "ui-style-anchor",
+    "reference_path": "docs/game-ui/references/ui-style-anchor.png",
+    "status": "planned",
+    "notes": "Approve one anchor at final in-game scale before generating the family."
+  },
+  "assets": [
+    {
+      "id": "primary-button-frame",
+      "role": "scalable primary action frame",
+      "family_id": "core-controls",
+      "source_type": "generated-nine-slice",
+      "output": "public/ui/generated/primary-button-frame.png",
+      "generation_size": {
+        "width": 1024,
+        "height": 512
+      },
+      "logical_size": {
+        "width": 240,
+        "height": 56
+      },
+      "alpha_required": true,
+      "transparent_padding_percent": 8,
+      "tintable": false,
+      "dynamic_text": true,
+      "states": [
+        "neutral-base"
+      ],
+      "geometry_locked": true,
+      "nine_slice": {
+        "top": 72,
+        "right": 96,
+        "bottom": 72,
+        "left": 96
+      },
+      "max_bytes": 300000,
+      "requirements": [
+        "front-facing orthographic isolated frame",
+        "quiet stretchable center",
+        "protected corner ornaments",
+        "no text, letters, numbers, logo, scenery, or perspective",
+        "readable at final logical size"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "hud-status-icons",
+      "role": "critical HUD icon family",
+      "family_id": "hud-status",
+      "source_type": "generated-raster-family",
+      "output": "public/ui/generated/hud-status-icons.png",
+      "generation_size": {
+        "width": 1024,
+        "height": 1024
+      },
+      "logical_size": {
+        "width": 32,
+        "height": 32
+      },
+      "alpha_required": true,
+      "transparent_padding_percent": 12,
+      "tintable": false,
+      "dynamic_text": false,
+      "states": [
+        "health",
+        "armor",
+        "stamina",
+        "warning"
+      ],
+      "geometry_locked": true,
+      "max_bytes": 400000,
+      "requirements": [
+        "one consistent icon sheet",
+        "same perspective, material, light direction, and optical box",
+        "clear silhouette at 24 to 32 CSS pixels",
+        "no background, text, logo, or poster composition"
+      ],
+      "status": "planned"
+    }
+  ]
+}

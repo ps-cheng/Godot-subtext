@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "project": "replace-with-project-name",
+  "game_context": {
+    "genre": [
+      "replace-with-genre"
+    ],
+    "game_fantasy": "Describe the player fantasy in one sentence.",
+    "camera": "first-person | third-person | top-down | side-view | fixed | mixed",
+    "primary_verbs": [
+      "move",
+      "interact"
+    ],
+    "platforms": [
+      "desktop"
+    ],
+    "input_methods": [
+      "keyboard-mouse"
+    ]
+  },
+  "direction": {
+    "ui_metaphor": "Describe the coherent interface metaphor.",
+    "material_language": {
+      "primary": "primary material",
+      "secondary": "secondary material",
+      "surface_behavior": "How surfaces respond to light, depth, and wear."
+    },
+    "shape_language": {
+      "corners": "corner treatment",
+      "edges": "edge and border rhythm",
+      "silhouettes": "simple | technical | organic | irregular | mixed",
+      "asymmetry": "none | restrained | strong"
+    },
+    "typography": {
+      "display_role": "headline personality and use",
+      "body_role": "readable body treatment",
+      "numeric_role": "tabular or monospaced treatment",
+      "localization_notes": "CJK, RTL, long-string, and fallback considerations"
+    },
+    "palette": {
+      "neutral_surface": "#171A20",
+      "text_primary": "#F4F6F8",
+      "text_secondary": "#B7BEC8",
+      "accent_primary": "#69D2E7",
+      "focus": "#F8E16C",
+      "selection": "#69D2E7",
+      "success": "#66D17A",
+      "warning": "#F0B44D",
+      "danger": "#F36A6A",
+      "disabled": "#6F7680"
+    },
+    "icon_language": {
+      "style": "filled | outline | material | pictorial",
+      "stroke_or_weight": "Describe consistent optical weight.",
+      "perspective": "front-facing | isometric | in-world",
+      "detail_level": "Designed for the final logical size."
+    },
+    "motion_tone": {
+      "navigation": "snappy, soft, mechanical, ceremonial, or other",
+      "press": "physical response metaphor",
+      "panel": "entry and exit tone",
+      "reward": "stronger event treatment"
+    },
+    "effects_budget": {
+      "glow": "focus, selected, rare reward, or none",
+      "blur": "blocking overlays only or another explicit rule",
+      "particles": "rare events only or none",
+      "shake": "invalid, impact, danger, or none"
+    }
+  },
+  "playfield": {
+    "critical_safe_zones": [
+      "center aiming area",
+      "lower-middle movement area"
+    ],
+    "persistent_hud_budget": "Define by genre; action default under roughly 20-25% desktop viewport.",
+    "subtitle_zone": "bottom-center or project-specific",
+    "touch_zones": []
+  },
+  "accessibility": {
+    "minimum_text_strategy": "Define platform and viewing-distance requirements.",
+    "non_color_cues": true,
+    "reduced_motion": true,
+    "large_text": "supported | planned | not-required-with-reason",
+    "contrast_modes": []
+  },
+  "reference_patterns": [
+    {
+      "case_id": "replace-with-case-id",
+      "use": "Name the transferable pattern.",
+      "reject": "Name branded or incompatible details not to copy."
+    }
+  ],
+  "assumptions": [],
+  "deliberate_exceptions": []
+}

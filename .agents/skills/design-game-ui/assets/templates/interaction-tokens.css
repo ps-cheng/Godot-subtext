@@ -1,0 +1,45 @@
+/* Copy and adapt. Keep semantic names; replace values to match the visual-direction lock. */
+:root {
+  --ui-motion-instant: 60ms;
+  --ui-motion-fast: 110ms;
+  --ui-motion-standard: 180ms;
+  --ui-motion-panel: 260ms;
+
+  --ui-ease-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ui-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ui-ease-press: cubic-bezier(0.3, 0, 0.2, 1);
+
+  --ui-hover-lift: -1px;
+  --ui-press-depth: 2px;
+  --ui-press-scale: 0.985;
+  --ui-hover-brightness: 1.08;
+  --ui-press-brightness: 0.92;
+  --ui-disabled-opacity: 0.48;
+
+  --ui-focus-width: 2px;
+  --ui-focus-offset: 3px;
+
+  --ui-text-primary: #f4f6f8;
+  --ui-text-secondary: #b7bec8;
+  --ui-surface-top: #2a3039;
+  --ui-surface-bottom: #181c22;
+  --ui-edge: #596473;
+  --ui-edge-hover: #91a5ba;
+  --ui-edge-focus: #f8e16c;
+  --ui-edge-selected: #69d2e7;
+  --ui-state-danger: #f36a6a;
+  --ui-state-warning: #f0b44d;
+  --ui-state-success: #66d17a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ui-motion-instant: 1ms;
+    --ui-motion-fast: 1ms;
+    --ui-motion-standard: 1ms;
+    --ui-motion-panel: 1ms;
+    --ui-hover-lift: 0px;
+    --ui-press-depth: 0px;
+    --ui-press-scale: 1;
+  }
+}
