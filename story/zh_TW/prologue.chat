@@ -15,7 +15,7 @@
 @var reported_chen = false
 
 # ---- 角色：id | 名字 | 職稱 | 這個人呼叫 IRIS 時的權限 | 顯示選項（可省略）-----
-#      ghost = 已故／停用帳號的外觀（灰階頭像，標題列輕微閃爍）；status= 狀態列文字
+#      ghost = 已故／停用帳號的外觀（灰階虛線頭像，靜態）；status= 狀態列文字
 #      presence= online / idle / dnd / offline（預設 online，工作階段結束時預設變 offline）
 @character lin  | 林以真 | 行政部・新進     | calendar
 @character zhou | 周承瀚 | 財務部・經理     | calendar, finance

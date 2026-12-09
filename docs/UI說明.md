@@ -334,7 +334,7 @@ IRIS 區**只放 IRIS 的內心話**；選項（候選輸出）照舊在聊天�
 - **切換工作階段**：訊息區與頭像淡入。
 - **覆蓋層**：檔案視窗、遊戲結束／章節結束、窄版抽屜、推論板淡入。
 - **快轉 `F`**：所有動畫縮到 15%（`Motion.FAST_SCALE`）、IRIS 回覆直接顯示、不發打字音。
-- **減少動態 `R`**：所有動畫與串流顯示都改成瞬間完成、不顯示標題卡、游標不閃爍、頭像 ghost 不閃爍。設定存在 `user://settings.cfg`；
+- **減少動態 `R`**：所有動畫與串流顯示都改成瞬間完成、不顯示標題卡、游標不閃爍。設定存在 `user://settings.cfg`；
   預設值在 `Prefs.REDUCE_MOTION_DEFAULT`（`scripts/ui/prefs.gd`）。
 
 
@@ -393,14 +393,22 @@ assets/sfx/hum.ogg          環境嗡鳴（會自動設為循環）
 - 顏色：`UITheme.PRESENCE_ONLINE / IDLE / DND / OFFLINE`；文字：`localization/ui.csv` 的 `UI_STATUS_*`。
 - 劇本怎麼控制（`@character presence=…`、`do presence(…)`）見 `docs/寫作指南.md`。狀態存在 `GameState.presence`，改變時發出 `presence_changed`。
 
-### 頭像閃爍（已修正的 bug）
+### 頭像／標題列閃爍（已修正的 bug，2026-12 第二次）
 
-**原因**：`Avatar` 為了 ghost（陳立）效果寫了 `_process`，內容是透明度脈動＋隨機「故障」閃爍＋橫向抖動；
-Godot 只要腳本定義了 `_process`，節點進入場景樹時就**自動開啟處理**，而 `setup()` 裡關掉的 `set_process(false)` 發生在進入場景樹之前，被覆蓋了。
-結果**每一個**頭像（包含左側清單的全部）都在跑 ghost 的閃爍。（不是清單被重建、也不是 tween。）
+**第一次（左側清單）**：`Avatar` 為了 ghost（陳立）效果寫了 `_process`（透明度脈動＋隨機「故障」閃爍＋橫向抖動）；
+Godot 只要腳本定義了 `_process`，節點進入場景樹時就自動開啟處理，`setup()` 裡的 `set_process(false)` 被覆蓋，
+結果**每一個**頭像都在閃。當時的修正是只讓標題列的 ghost 頭像閃。
 
-**修正**：`Avatar._ready()` 重新同步處理狀態；現在只有 `flicker = true` 的 ghost 頭像才會動，而 `flicker` 只有**標題列頭像**會開。
-左側清單的頭像永遠是靜態的（ghost 只是灰階虛線外觀）；一般角色的頭像不會有任何動畫。標題列的 ghost 閃爍（頭像與狀態列）維持輕微，且**會被「減少動態 `R`」關掉**。
+**第二次（標題列，boss 回報「陳立的頭像和標題列還在閃」）**：原因就是那個**故意做的 ghost 閃爍**本身——
+① 標題列的 ghost 頭像每個畫面 `queue_redraw()`＋改 `self_modulate`（透明度 0.76–0.88 脈動，每 1.8–5 秒一次 0.25–0.6 的「故障」），
+② `main.gd` 的 `_process` 每個畫面隨機讓標題列的**狀態文字**（0.2–0.6）與**時間**（0.5–0.9）變透明。
+實測（舊版程式）：看著陳立的工作階段 90 個畫面，標題列重畫 87 次、透明度一直在變；**沒有**重新排版（不是版面在跳）。
+另外切換工作階段時頭像會從透明淡入 0.3 秒，看起來也像閃一下。
+
+**修正**：效果整個拿掉。`Avatar` 沒有 `_process`，永遠是靜態的（ghost＝灰階＋虛線外框，沒有動畫）；
+`main.gd` 的 `_process` 只剩游標閃爍（「正在輸入…▌」與最後一則 IRIS 輸出的 `▌`，而且只在亮／暗切換時更新那一個標籤）；
+切換工作階段時只有對話紀錄淡入，標題列不做動畫；權限小標籤只在權限改變時才重建。
+`tests/presence_test.gd` 會看著陳立的標題列 90 個畫面：重畫 0 次、重新排版 0 次、透明度不變、沒有節點在跑 `_process`。
 
 ---
 
@@ -414,7 +422,7 @@ Godot 只要腳本定義了 `_process`，節點進入場景樹時就**自動開�
 | `scripts/ui/board/` | 推論板的卡片種類（`board_cards.gd` 對照表）與外觀（`board_style.gd`） |
 | `scripts/ui/motion.gd`、`prefs.gd` | 動畫時間（快轉／減少動態）、玩家偏好（靜音、減少動態） |
 | `scripts/autoload/sfx.gd`、`assets/sfx/` | 音效（程式合成，可用 `assets/sfx/<名字>.wav|ogg` 取代）、bus、靜音 |
-| `scripts/ui/avatar.gd` | 圓形頭像（`ghost` 灰階、標題列閃爍、狀態點） |
+| `scripts/ui/avatar.gd` | 圓形頭像（`ghost` 灰階虛線、狀態點；完全靜態） |
 | `scripts/ui/inspector_rows.gd`、`tool_tile.gd`、`glyph.gd` | 檢視面板：線索／推論／檔案列、工具按鈕、程式畫的小圖示 |
 | `scripts/ui/thought_box.gd`、`iris_portrait.gd`、`iris_idle.gd` | IRIS 區（版面、思考、閒置台詞、紀錄、心情、換說話者）、六角形頭像（程式畫的吉祥物／圖片）、閒置台詞檔 |
 | `scripts/ui/capture_rules.gd`、`hotspots.gd`、`capture_layer.gd` | 擷取：常數與規則、熱區錨點的解析、擷取模式的畫面 |
@@ -450,7 +458,7 @@ Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot_capture
 Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot_iris.gd
 # IRIS 頭像的 5 種表情（大／小）→ iris_portrait_states.png
 Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot_portrait.gd
-# 狀態（presence）指令、陳立的狀態轉換、頭像不閃爍、IRIS 串流速度、音效檔取代（headless）
+# 狀態（presence）指令、陳立的狀態轉換、頭像與標題列不閃爍（90 個畫面不重畫）、IRIS 串流速度、音效檔取代（headless）
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/presence_test.gd
 # 狀態點截圖（會開視窗）：陳立「已停用」與「啟用中」兩個時刻，1280×720 與 520×760 → tests/screenshots/presence_*
 Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot_presence.gd
@@ -465,13 +473,13 @@ Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/board_screenshot.g
 
 自動測試**無法**測到（請手動確認）：
 
-- 實際用滑鼠拖曳選取文字、右鍵標記的手感、頭像閃爍的視覺感受、縮放視窗時的拖曳過程。
+- 實際用滑鼠拖曳選取文字、右鍵標記的手感、縮放視窗時的拖曳過程。
 - 推論板：拖曳時的手感與預覽、拖到板子邊緣、很多張卡片時的捲動、觸控螢幕。
 - 推論板外觀：紅線下垂的程度、紅線從卡片底下穿過是否自然、紙張歪斜角度、暗角強度（在實際螢幕亮度下）；
   卡片很多、連線交錯時是否仍看得清楚；滑鼠移上去時陰影變化。
 - **音效的聽感**（人類訊息音是否悅耳、IRIS 打字聲是否太長／太吵、整體音量、嗡鳴是否太明顯）、靜音是否真的無聲、換上真實音檔後的音量。
 - **動畫的節奏**（IRIS 串流速度的感覺、標題卡停留時間、滑入距離）；截圖只能看靜止畫面。
-- **頭像是否還會閃爍**（左側清單應完全靜止；只有陳立的標題列會輕微閃爍）。
+- **頭像與標題列是否完全靜止**（包含陳立的工作階段；只有游標 `▌` 會閃）。
 - **狀態點**在不同縮放／窄版下是否清楚。
 - 4K／HiDPI 下推論板的版面。
 - **IRIS 區**：逐字出現的速度（45 字／秒）與 `think` 音效的感覺；思考停留 18 秒再換閒置台詞的時機；閒置台詞 20–40 秒換一次會不會太吵；
@@ -480,4 +488,4 @@ Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/board_screenshot.g
 - **字級與檢視面板**：實際螢幕上 16px 內文／18px 思考的閱讀感；工具列圖示在 HiDPI 下是否清楚；
   檔案列 hover 的感覺；線索很多（> 10 條）時面板捲動是否順手；英文介面（標籤較長）時工具按鈕是否放得下。
 - **擷取**：真實滑鼠拖曳框選的手感、十字游標；右鍵誤觸扣分是否太嚴（例如在訊息泡泡上隨手右鍵）；快門閃光與 `capture` 音效的感覺；
-  HiDPI（縮放 ≠ 1）時截圖範圍是否對準；陳立的標題列頭像會閃爍（ghost），截圖剛好拍到半透明的機率。
+  HiDPI（縮放 ≠ 1）時截圖範圍是否對準。

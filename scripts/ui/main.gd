@@ -89,7 +89,7 @@ var _mode := -1                    # UITheme.Layout
 var _user_zoom := 1.0
 var _drawer_open := false
 var _header_avatar: Avatar
-var _flicker_left := 0.0
+var _chips_shown = null            # perms the header chips were built for (rebuilt only on change)
 var _title_card: Control
 var _tc_date: Label
 var _tc_name: Label
@@ -113,7 +113,6 @@ func _ready() -> void:
 	_theme = UITheme.build()
 	theme = _theme
 	_header_avatar = Avatar.new()
-	_header_avatar.flicker = true   # only the header avatar may flicker (ghost accounts)
 	header_hbox.add_child(_header_avatar)
 	header_hbox.move_child(_header_avatar, 0)
 	_style_static()
@@ -448,24 +447,11 @@ func _delay(seconds: float) -> void:
 	await get_tree().create_timer(t).timeout
 
 
+## Per frame: ONLY the caret blink (typing line + last IRIS output), and only
+## when its on/off phase flips. Nothing in the header changes per frame (the
+## old ghost flicker of the header status / clock was removed).
 func _process(delta: float) -> void:
 	_update_blink(delta)
-	# "wrong" account: the status line and clock flicker now and then
-	var ghost: bool = not _viewed.is_empty() and _viewed.char.get("opts", {}).has("ghost") and not Prefs.reduce_motion
-	if not ghost:
-		if header_status.modulate.a < 1.0 or header_clock.modulate.a < 1.0:
-			header_status.modulate.a = 1.0
-			header_clock.modulate.a = 1.0
-		return
-	if _flicker_left > 0.0:
-		_flicker_left -= delta
-		header_status.modulate.a = randf_range(0.2, 0.6)
-		header_clock.modulate.a = randf_range(0.5, 0.9)
-		if _flicker_left <= 0.0:
-			header_status.modulate.a = 1.0
-			header_clock.modulate.a = 1.0
-	elif randf() < delta * 0.35:
-		_flicker_left = randf_range(0.05, 0.14)
 
 
 ## One shared blink for the "X is typing" caret and the caret after the last IRIS output.
@@ -622,16 +608,14 @@ func _view_session(entry: Dictionary) -> void:
 		_session_transition()
 
 
-## Session switch: the log fades + slides in, the avatar/name card blinks in.
+## Session switch: the log fades in. (The header is NOT animated: an avatar
+## fade-in here read as part of the "header flicker" bug.)
 func _session_transition() -> void:
 	var d := Motion.t(0.22)
 	if d <= 0.0:
 		return
 	log_margin.modulate.a = 0.0
-	var tw := create_tween().set_parallel()
-	tw.tween_property(log_margin, "modulate:a", 1.0, d)
-	_header_avatar.modulate.a = 0.0
-	tw.tween_property(_header_avatar, "modulate:a", 1.0, d * 1.4)
+	create_tween().tween_property(log_margin, "modulate:a", 1.0, d)
 
 
 # ---------------------------------------------------------------- in-game clock
@@ -737,9 +721,12 @@ func _refresh_header() -> void:
 	header_clock.text = e.clock
 	header_status.text = _presence_text(e)
 	header_status.add_theme_color_override("font_color", UITheme.presence_color(pres.state))
-	# chips
-	_clear_now(header_chips)
+	# chips: rebuilt only when the permission list changed (no re-layout otherwise)
 	var perms: Array = e.perms
+	if _chips_shown is Array and _chips_shown == perms:
+		return
+	_chips_shown = perms.duplicate()
+	_clear_now(header_chips)
 	for p in perms:
 		var chip := PanelContainer.new()
 		chip.theme_type_variation = UITheme.V_CHIP_PANEL

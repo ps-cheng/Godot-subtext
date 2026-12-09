@@ -2,17 +2,14 @@ class_name Avatar
 extends Control
 ## Round avatar with an initial. Color comes from the character id (stable) or
 ## an explicit `color` option. In `ghost` mode (e.g. a deceased employee's
-## account that is still "online") it is desaturated; it only FLICKERS when
-## `flicker` is on (the header avatar), never in the sidebar.
+## account that is still "online") it is desaturated with a dashed ring.
+## It is completely STATIC: no _process, no flicker. (The header avatar's ghost
+## flicker was perceived as a rendering bug and was removed — docs/UI說明.md.)
 ## `presence` ("online"|"idle"|"dnd"|"offline"|"") draws the status dot.
 
 var initial := "?"
 var base_color := UITheme.ACCENT_DIM
 var ghost := false
-var flicker := false:       # animate the ghost look (header only)
-	set(v):
-		flicker = v
-		_sync_process()
 var presence := "":         # "" = no dot
 	set(v):
 		if v != presence:
@@ -23,28 +20,6 @@ var diameter := 44.0:
 		diameter = v
 		custom_minimum_size = Vector2(v, v)
 		queue_redraw()
-
-var _t := 0.0
-var _next_glitch := 2.0
-var _glitch := 0.0
-var _glitch_dx := 0.0
-
-
-func _ready() -> void:
-	# Godot turns _process on by itself when a script defines it; undo that for
-	# every avatar that is not an animated ghost (this was the sidebar flicker).
-	_sync_process()
-
-
-func _sync_process() -> void:
-	var on := ghost and flicker and not Prefs.reduce_motion
-	set_process(on)
-	if not on:
-		_glitch = 0.0
-		_glitch_dx = 0.0
-		self_modulate = Color.WHITE
-		queue_redraw()
-
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -65,7 +40,6 @@ func setup(ch: Dictionary, size_px: float = -1.0) -> void:
 		base_color = color_for(String(ch.get("id", nm)))
 	if size_px > 0:
 		diameter = size_px
-	_sync_process()
 	queue_redraw()
 
 
@@ -81,28 +55,9 @@ static func color_for(id: String) -> Color:
 	return UITheme.AVATAR_COLORS[absi(id.hash()) % UITheme.AVATAR_COLORS.size()]
 
 
-func _process(delta: float) -> void:
-	if Prefs.reduce_motion:
-		_sync_process()
-		return
-	_t += delta
-	var a := 0.82 + 0.06 * sin(_t * 2.3)
-	if _glitch > 0.0:
-		_glitch -= delta
-		a = randf_range(0.25, 0.6)
-		if _glitch <= 0.0:
-			_glitch_dx = 0.0
-	elif _t >= _next_glitch:
-		_glitch = randf_range(0.06, 0.16)
-		_glitch_dx = randf_range(-2.5, 2.5)
-		_next_glitch = _t + randf_range(1.8, 5.0)
-	self_modulate.a = a
-	queue_redraw()
-
-
 func _draw() -> void:
 	var r := diameter * 0.5
-	var c := Vector2(size.x * 0.5 + _glitch_dx, size.y * 0.5)
+	var c := size * 0.5
 	var fill := base_color
 	var fg := Color(1, 1, 1, 0.92)
 	if ghost:

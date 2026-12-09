@@ -70,6 +70,7 @@ func _run() -> void:
 	var end_states := {}
 	var sidebar_processing := 0
 	var header_ghost_processing := false
+	var header_flicker := 0
 	while guard < 20000 and not main.get_node("%Overlay").visible:
 		guard += 1
 		await process_frame
@@ -102,6 +103,9 @@ func _run() -> void:
 							think_seen_before_online = true
 				if main._header_avatar.is_processing():
 					header_ghost_processing = true
+				for n in [main.get_node("%HeaderStatus"), main.get_node("%HeaderClock"), main._header_avatar]:
+					if n.modulate.a < 1.0 or n.self_modulate.a < 1.0:
+						header_flicker += 1
 	check(guard < 20000, "prologue finished (frames=%d)" % guard)
 	check(seen_chen_before, "陳立: header starts as 帳號狀態：已停用 with a grey (offline) dot")
 	check(seen_chen_after, "陳立: after the think line the status is 帳號狀態：啟用中, green online dot")
@@ -112,14 +116,49 @@ func _run() -> void:
 	check(end_states.get("chen") == "offline", "chen: offline when the session ends")
 	check(main._sessions[0].avatar.presence == "offline" and main._sessions[1].avatar.presence == "dnd", "sidebar avatars carry the presence dot")
 
-	# ---- avatar flicker bug: only the ghost HEADER avatar may animate
+	# ---- avatar / header flicker bug: nothing in the header animates, ever
 	check(sidebar_processing == 0, "no sidebar avatar ever runs _process (frames with one processing: %d)" % sidebar_processing)
-	check(header_ghost_processing, "the ghost header avatar still flickers")
-	main._view_session(main._sessions[0])
-	await _frames(3)
-	check(not main._header_avatar.is_processing(), "header avatar of a normal account does not flicker")
+	check(not header_ghost_processing, "the ghost (陳立) header avatar never runs _process")
+	check(header_flicker == 0, "陳立's header status / clock / avatar never go translucent (frames: %d)" % header_flicker)
+	check(not Avatar.new().has_method("_process"), "Avatar has no _process at all")
 	for s in main._sessions:
 		check(is_equal_approx(s.avatar.self_modulate.a, 1.0), "sidebar avatar %s is steady (alpha 1)" % s.name)
+	# per-frame diagnosis: view 陳立's (ghost) session and watch the header for
+	# 90 idle frames — no redraw, no re-layout, no modulate change
+	main._view_session(main._sessions[3])
+	await _frames(6)
+	var header: Control = main.get_node("%Header")
+	var watched: Array = [header] + header.find_children("*", "Control", true, false)
+	var draws := [0]
+	var layouts := [0]
+	for n in watched:
+		n.draw.connect(func(): draws[0] += 1)
+		n.item_rect_changed.connect(func(): layouts[0] += 1)
+		n.minimum_size_changed.connect(func(): layouts[0] += 1)
+	var snap := func() -> Array:
+		return watched.map(func(n): return [n.get_global_rect(), n.modulate, n.self_modulate, n.is_processing()])
+	var before: Array = snap.call()
+	var draws0 := -1
+	for i in 90:
+		await process_frame
+		if i == 2:
+			draws0 = draws[0]   # (anything queued before watching has flushed)
+	check(snap.call() == before, "陳立 header: rects / modulate / processing identical over 90 frames")
+	check(draws[0] - draws0 == 0 and layouts[0] == 0, "陳立 header: no redraw (%d) and no re-layout (%d) over 90 idle frames" % [draws[0] - draws0, layouts[0]])
+	var hb := 0
+	for n in watched:
+		if n.is_processing():
+			hb += 1
+	check(hb == 0, "no header node runs _process (%d)" % hb)
+	var d1: int = draws[0]
+	header.queue_redraw()
+	await _frames(2)
+	check(draws[0] > d1, "(the redraw counter works: a forced redraw is counted)")
+	main._refresh_header()
+	await _frames(2)
+	check(layouts[0] == 0, "refreshing the header with unchanged data does not re-layout it (%d)" % layouts[0])
+	main._view_session(main._sessions[0])
+	await _frames(3)
 
 	# ---- IRIS reveal: a fast stream (0.3-0.8 s), not a slow typewriter
 	main._fast = false
