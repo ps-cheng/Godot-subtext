@@ -79,7 +79,7 @@ func _run() -> void:
 	await _frames(60)
 	main.board.connect_cards("note_dont_ask", "chen_usb")
 	main.board.toggle_select("langheng")
-	main.get_node("%Toast").visible = false
+	main.popups.clear()
 	for s in SIZES:
 		root.size = s
 		await _frames(10)

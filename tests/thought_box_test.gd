@@ -217,7 +217,6 @@ func _run() -> void:
 		var hint := Rect2(main.capture._hint.position, main.capture._hint.size)
 		check(hint.end.y <= zt and not hits.call(main.capture._hint), "%s: capture hint above the zone" % tag)
 		main.capture.cancel()
-		check(main.toast.get_global_rect().end.y <= zt, "%s: toast line above the zone" % tag)
 		if narrow:
 			main._set_drawer(true)
 			await _frames(3)

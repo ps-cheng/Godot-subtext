@@ -61,7 +61,6 @@ const ZOOM_STEP := 0.125
 @onready var file_scrim: ColorRect = %FileScrim
 @onready var file_title: Label = %FileTitle
 @onready var file_holder: VBoxContainer = %FileHolder
-@onready var toast: Label = %Toast
 @onready var overlay: PanelContainer = %Overlay
 @onready var overlay_title: Label = %OverlayTitle
 @onready var overlay_text: Label = %OverlayText
@@ -82,7 +81,11 @@ var _last_selected: RichTextLabel
 var board: EvidenceBoard
 var _file_title := ""
 var _file_from_script := false
-var _toast_tween: Tween
+var popups: FeedbackPopups         # feedback near the click / related element (replaces the bottom toast)
+var _ptr_pos := Vector2.ZERO       # last mouse button event (canvas coords) ...
+var _ptr_ms := -100000             # ... and when (ticks)
+var _key_ms := -100000             # last key press (ticks): keyboard-triggered feedback anchors to the related element
+var _choice_view: Array = []       # the options on screen (for their cost popup)
 
 var _theme: Theme
 var _mode := -1                    # UITheme.Layout
@@ -121,7 +124,11 @@ func _ready() -> void:
 	board = EvidenceBoard.new()
 	board.name = "Board"
 	add_child(board)
-	move_child(board, toast.get_index())  # above the file viewer, below toast + game-over overlay
+	move_child(board, overlay.get_index())  # above the file viewer, below the popups + game-over overlay
+	popups = FeedbackPopups.new()
+	popups.name = "Popups"
+	add_child(popups)
+	move_child(popups, overlay.get_index())  # above the board, below the game-over overlay
 	board.infer_requested.connect(_run_infer)
 	_build_capture()
 	runner.message_requested.connect(_on_message)
@@ -302,8 +309,7 @@ func _apply_layout() -> void:
 ## the chat's bottom row. The sidebar keeps its content above the frame
 ## (_thought_spacer); the chat's bottom row (typing line + choices) is pushed
 ## right of the frame and made at least as tall as the protrusion, so the log
-## always ends above the portrait. The toast sits above the zone, the capture
-## hint above the portrait.
+## always ends above the portrait. The capture hint sits above the portrait.
 func _layout_iris_zone(g: Dictionary, narrow: bool, side: float) -> void:
 	var zt: float = g.zone_top
 	var sb_style := sidebar.get_theme_stylebox("panel")
@@ -317,9 +323,6 @@ func _layout_iris_zone(g: Dictionary, narrow: bool, side: float) -> void:
 	else:
 		bottom_margin.custom_minimum_size.y = 0.0
 	thought_box.place(g, narrow)
-	var zh: float = size.y - zt
-	toast.offset_bottom = -(zh + 14.0)
-	toast.offset_top = -(zh + 42.0)
 	if capture != null:
 		capture.bottom_reserve = size.y - float(g.frame_top)   # above the portrait's top too
 
@@ -351,6 +354,13 @@ func _set_drawer(open: bool) -> void:
 ## Tab opens/closes the board. Handled before the GUI so focus navigation
 ## never swallows it.
 func _input(event: InputEvent) -> void:
+	# where the player last clicked / when they last pressed a key: feedback
+	# popups appear next to whatever triggered them (see _toast)
+	if event is InputEventMouseButton:
+		_ptr_pos = (make_input_local(event) as InputEventMouseButton).position
+		_ptr_ms = Time.get_ticks_msec()
+	elif event is InputEventKey and event.pressed:
+		_key_ms = Time.get_ticks_msec()
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB \
 			and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 		if overlay.visible:
@@ -424,16 +434,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				toggle_capture_mode()
 			KEY_F:
 				_fast = not _fast
-				_toast("快轉：%s" % ("開" if _fast else "關"))
+				_toast("快轉：%s" % ("開" if _fast else "關"), UITheme.TEXT, _speed_hint_or_null())
 			KEY_M:
 				var muted := Sfx.toggle_mute()
 				Prefs.save_prefs()
-				_toast(tr("TOAST_SOUND") % tr("UI_OFF" if muted else "UI_ON"))
+				_toast(tr("TOAST_SOUND") % tr("UI_OFF" if muted else "UI_ON"), UITheme.TEXT, _speed_hint_or_null())
 			KEY_R:
 				Prefs.reduce_motion = not Prefs.reduce_motion
 				Prefs.save_prefs()
 				_refresh_header()
-				_toast(tr("TOAST_MOTION") % tr("UI_ON" if Prefs.reduce_motion else "UI_OFF"))
+				_toast(tr("TOAST_MOTION") % tr("UI_ON" if Prefs.reduce_motion else "UI_OFF"), UITheme.TEXT, _speed_hint_or_null())
 			KEY_ESCAPE:
 				if capture.active:
 					capture.cancel()
@@ -445,6 +455,13 @@ func _unhandled_input(event: InputEvent) -> void:
 					_close_file()
 				elif _drawer_open:
 					_set_drawer(false)
+
+
+## Keyboard toggles (F / M / R) report next to the shortcut list (sidebar),
+## or under the header when the sidebar is collapsed.
+func _speed_hint_or_null():
+	var sh: Control = %SpeedHint
+	return sh if sh.is_visible_in_tree() else null
 
 
 func _set_zoom(z: float) -> void:
@@ -1115,6 +1132,7 @@ func _fade_in(c: CanvasItem, dur := 0.18) -> void:
 
 func _on_choices(options: Array) -> void:
 	_clear(choice_box)
+	_choice_view = options
 	var head := Label.new()
 	head.theme_type_variation = UITheme.V_MONO_DIM
 	head.text = tr("UI_CANDIDATES")
@@ -1148,6 +1166,7 @@ func _on_choices(options: Array) -> void:
 		if color != null:
 			b.add_theme_color_override("font_color", color)
 			b.add_theme_color_override("font_hover_color", Color(color).lightened(0.3))
+		b.set_meta("choice", i)
 		b.pressed.connect(_on_choice_pressed.bind(i))
 		choice_box.add_child(b)
 		_appear(b, Vector2(0, 6), 0.16 + 0.05 * i)
@@ -1161,6 +1180,14 @@ func _on_choices(options: Array) -> void:
 
 
 func _on_choice_pressed(i: int) -> void:
+	var cost := int(_choice_view[i].cost) if i < _choice_view.size() else 0
+	var btn: Control = null
+	for c in choice_box.get_children():
+		if c is Button and c.has_meta("choice"):
+			if int(c.get_meta("choice")) == i:
+				btn = c
+	if cost > 0:
+		_toast("-%d Token" % cost, UITheme.TEXT, btn)
 	_clear(choice_box)
 	runner.choose(i)
 
@@ -1214,7 +1241,7 @@ func _on_markable_input(lbl: RichTextLabel, ev: InputEvent) -> void:
 func _mark_selection() -> void:
 	var lbl := _last_selected
 	if lbl == null or not is_instance_valid(lbl) or lbl.get_selected_text() == "":
-		_toast(tr("TOAST_NO_SELECTION"))
+		_toast(tr("TOAST_NO_SELECTION"), UITheme.TEXT, mark_button)
 		return
 	var from := lbl.get_selection_from()
 	var to := lbl.get_selection_to()
@@ -1230,17 +1257,17 @@ func _mark_selection() -> void:
 			best_ov = ov
 	if best == null:
 		GameState.spend(GameState.MARK_MISS_COST)
-		_toast(tr("TOAST_MARK_MISS") % GameState.MARK_MISS_COST)
+		_toast(tr("TOAST_MARK_MISS") % GameState.MARK_MISS_COST, UITheme.WARN, lbl)
 		Sfx.error()
 		return
 	var src: Dictionary = lbl.get_meta("source", {}).duplicate()
 	if src.get("when", "") == "":
 		src["when"] = _live.get("clock", "")  # files: the moment you marked it
 	if not GameState.add_clue(best.id, src):
-		_toast(tr("TOAST_MARK_DUP"))
+		_toast(tr("TOAST_MARK_DUP"), UITheme.TEXT, lbl)
 		return
 	Sfx.clue()
-	_toast(tr("TOAST_CLUE") % GameState.clue_def(best.id).name, UITheme.ACCENT)
+	_toast(tr("TOAST_CLUE") % GameState.clue_def(best.id).name, UITheme.ACCENT, lbl)
 	for l in _markable:
 		if is_instance_valid(l):
 			_render_text(l)
@@ -1335,7 +1362,7 @@ func capture_at(p: Vector2) -> bool:
 		if not hotspots.surface_at(p):
 			return false
 		GameState.spend(CaptureRules.MISS_COST)
-		_toast(tr("TOAST_CAPTURE_POINT_MISS") % CaptureRules.MISS_COST, UITheme.WARN)
+		_toast_at(tr("TOAST_CAPTURE_POINT_MISS") % CaptureRules.MISS_COST, UITheme.WARN, Rect2(p - FeedbackPopups.POINTER_BOX * 0.5, FeedbackPopups.POINTER_BOX))
 		Sfx.error()
 		capture.flash(Rect2(p - Vector2(14, 14), Vector2(28, 28)), false)
 		return true
@@ -1349,7 +1376,7 @@ func capture_rect(r: Rect2) -> Dictionary:
 	var vp := get_viewport_rect().size
 	r = r.abs()
 	if CaptureRules.is_oversize(r, vp):
-		_toast(tr("TOAST_CAPTURE_OVERSIZE") % int(round(CaptureRules.MAX_AREA * 100.0)), UITheme.WARN)
+		_toast_at(tr("TOAST_CAPTURE_OVERSIZE") % int(round(CaptureRules.MAX_AREA * 100.0)), UITheme.WARN, _popup_box(r))
 		Sfx.error()
 		return {"result": "oversize", "cost": 0, "ids": []}
 	if hotspots.scope() == "none":
@@ -1359,7 +1386,7 @@ func capture_rect(r: Rect2) -> Dictionary:
 	var hits := hotspots.enclosed_by(r)
 	if hits.is_empty():
 		GameState.spend(CaptureRules.MISS_COST)
-		_toast(tr("TOAST_CAPTURE_MISS") % (cost + CaptureRules.MISS_COST), UITheme.WARN)
+		_toast_at(tr("TOAST_CAPTURE_MISS") % (cost + CaptureRules.MISS_COST), UITheme.WARN, _popup_box(r))
 		Sfx.error()
 		capture.flash(r, false)
 		return {"result": "miss", "cost": cost + CaptureRules.MISS_COST, "ids": []}
@@ -1382,7 +1409,7 @@ func _award(hits: Array, shot: Rect2, cost: int) -> void:
 			continue
 		todo.append({"id": id, "who": String(h.who)})
 	if todo.is_empty():
-		_toast(tr("TOAST_CAPTURE_DUP"))
+		_toast_at(tr("TOAST_CAPTURE_DUP"), UITheme.TEXT, _popup_box(shot))
 		return
 	var when: String = _live.get("clock", "")
 	# claim the clues now (a second click during the screenshot frame is a dup)
@@ -1406,10 +1433,18 @@ func _award(hits: Array, shot: Rect2, cost: int) -> void:
 	var msg := tr("TOAST_CAPTURE_OK") % "、".join(names)
 	if cost > 0:
 		msg += "（-%d Token）" % cost
-	_toast(msg, UITheme.ACCENT)
+	_toast_at(msg, UITheme.ACCENT, _popup_box(shot))
 	for l in _markable:
 		if is_instance_valid(l):
 			_render_text(l)
+
+
+## Anchor for capture feedback: the box itself, or (a box too big to have
+## room around it) its top edge.
+func _popup_box(r: Rect2) -> Rect2:
+	if r.size.y > size.y * 0.6:
+		return Rect2(r.position.x, r.position.y, r.size.x, 2.0)
+	return r
 
 
 ## A captured clue becomes an image card with the screenshot, unless the clue
@@ -1502,6 +1537,7 @@ func _refresh_inspector() -> void:
 		var row: Dictionary = f.duplicate()
 		row.type = _file_types[f.id]
 		var b := InspectorRows.file(row, GameState.opened_files.has(f.id), GameState.FILE_OPEN_COST, _perm_name(perm) if perm != "" else "")
+		b.set_meta("file_id", String(f.id))
 		b.pressed.connect(func(): _open_file(f.id, false))
 		file_list.add_child(b)
 	if files.is_empty():
@@ -1546,6 +1582,14 @@ func _run_infer(ids: Array) -> Dictionary:
 
 # ================================================================ files
 
+## The inspector row of a file (keyboard-triggered feedback anchors to it).
+func _file_row(id: String):
+	for b in file_list.get_children():
+		if b is Button and String(b.get_meta("file_id", "")) == id:
+			return b
+	return null
+
+
 func _open_file(id: String, from_script: bool) -> void:
 	var f: Dictionary = GameState.defs.files.get(id, {})
 	if f.is_empty():
@@ -1560,7 +1604,7 @@ func _open_file(id: String, from_script: bool) -> void:
 	if board.is_open():
 		board.close()
 	if not from_script and GameState.mark_file_opened(id):
-		_toast(tr("TOAST_FILE_COST") % GameState.FILE_OPEN_COST)
+		_toast(tr("TOAST_FILE_COST") % GameState.FILE_OPEN_COST, UITheme.TEXT, _file_row(id))
 	_file_from_script = from_script
 	show_file(f.title, fa.get_as_text(), id)
 	_refresh_inspector()
@@ -1605,8 +1649,6 @@ func _close_file() -> void:
 func _style_static() -> void:
 	typing_label.text = ""
 	%SpeedHint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	toast.theme_type_variation = UITheme.V_MONO
-	toast.modulate.a = 0.0
 
 
 func _show_overlay(title: String, text: String, is_failure: bool) -> void:
@@ -1625,15 +1667,71 @@ func _show_overlay(title: String, text: String, is_failure: bool) -> void:
 		Sfx.success()
 
 
-func _toast(text: String, color := UITheme.TEXT) -> void:
-	toast.text = text
-	toast.add_theme_color_override("font_color", color)
-	if _toast_tween:
-		_toast_tween.kill()
-	toast.modulate.a = 1.0
-	_toast_tween = create_tween()
-	_toast_tween.tween_interval(2.2)
-	_toast_tween.tween_property(toast, "modulate:a", 0.0, 0.6)
+## Feedback popup (FeedbackPopups) next to what triggered it:
+##   the latest input was a mouse click  -> at the pointer (above / below the
+##                                          clicked button, never on it)
+##   else (keyboard)                     -> next to `related` (Control / Rect2 /
+##                                          Vector2), else under the chat header
+## Never covers the visible choices (IRIS candidate outputs).
+func _toast(text: String, color := UITheme.TEXT, related = null) -> Control:
+	var anchor := Rect2()
+	var avoid: Array = []
+	if _ptr_ms >= _key_ms and Time.get_ticks_msec() - _ptr_ms < POINTER_FRESH_MS:
+		var btn := _button_at(_ptr_pos)
+		if btn != null:
+			var br := btn.get_global_rect()
+			anchor = Rect2(_ptr_pos.x - 1.0, br.position.y, 2.0, br.size.y)
+			avoid.append(br)
+		else:
+			anchor = Rect2(_ptr_pos - FeedbackPopups.POINTER_BOX * 0.5, FeedbackPopups.POINTER_BOX)
+	else:
+		anchor = _related_rect(related)
+	return _toast_at(text, color, anchor, avoid)
+
+
+## Feedback popup next to an explicit canvas rect (capture: the captured box).
+func _toast_at(text: String, color: Color, anchor: Rect2, avoid: Array = []) -> Control:
+	if _choices_shown():
+		avoid.append(choice_box.get_global_rect())
+	return popups.pop(text, color, anchor, avoid)
+
+
+## A mouse click older than this is not "what triggered" the feedback.
+const POINTER_FRESH_MS := 800
+
+
+func _related_rect(related) -> Rect2:
+	if related is Rect2:
+		return related
+	if related is Vector2:
+		return Rect2(related - FeedbackPopups.POINTER_BOX * 0.5, FeedbackPopups.POINTER_BOX)
+	if related is Control and is_instance_valid(related) and related.is_visible_in_tree():
+		var r := Hotspots.visible_rect(related)
+		return r if r.has_area() else related.get_global_rect()
+	# default: just under the chat header (or the board's top when it is open)
+	if board != null and board.is_open():
+		return Rect2(size.x * 0.5 - 1.0, 8.0, 2.0, 40.0)
+	var h: Control = %Header
+	var hr := h.get_global_rect()
+	return Rect2(hr.get_center().x - 1.0, hr.position.y, 2.0, hr.size.y)
+
+
+## The smallest visible button under p (canvas coords), or null.
+func _button_at(p: Vector2) -> BaseButton:
+	var best: BaseButton = null
+	var best_a := INF
+	for b in find_children("*", "BaseButton", true, false):
+		if not b.is_visible_in_tree() or b.is_queued_for_deletion():
+			continue
+		var r: Rect2 = b.get_global_rect()
+		if r.has_point(p) and r.get_area() < best_a:
+			best = b
+			best_a = r.get_area()
+	return best
+
+
+func _choices_shown() -> bool:
+	return choice_box.is_visible_in_tree() and choice_box.get_children().any(func(c): return c is Button and not c.is_queued_for_deletion())
 
 
 static func _clear(node: Node) -> void:

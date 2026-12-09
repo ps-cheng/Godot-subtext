@@ -206,7 +206,7 @@ func _run() -> void:
 	await _frames(2)
 	check(gs.tokens() == t1c - gs.INFER_FAIL_COST, "failed inference costs %d tokens" % gs.INFER_FAIL_COST)
 	check(board.draft_ids.size() == 2, "draft is kept after a failed inference")
-	check(main.get_node("%Toast").text.contains("%d" % gs.INFER_FAIL_COST), "failure toast shown: %s" % main.get_node("%Toast").text)
+	check(main.popups.last_text().contains("%d" % gs.INFER_FAIL_COST), "failure popup shown: %s" % main.popups.last_text())
 	# fewer than two cards: no cost, just a hint
 	board.clear_draft()
 	board.toggle_select("note_dont_ask")

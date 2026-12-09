@@ -109,7 +109,7 @@ func preview() -> Dictionary:
 	}
 
 
-## The hint sits at the bottom (above the IRIS zone + toast line), out of the way of the
+## The hint sits at the bottom (above the IRIS zone), out of the way of the
 ## header — the most common target; it jumps to the top if the rect reaches it.
 func _place_hint() -> void:
 	var w := minf(size.x - 24.0, 620.0)

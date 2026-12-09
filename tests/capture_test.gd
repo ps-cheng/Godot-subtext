@@ -221,7 +221,7 @@ func _run() -> void:
 	check(gs.clues.has("chen_online"), "right-click on the status text works too (second anchor)")
 	tok = gs.tokens()
 	_mouse(main, MOUSE_BUTTON_RIGHT, avr.get_center())
-	check(gs.tokens() == tok and main.get_node("%Toast").text == tr("TOAST_CAPTURE_DUP"), "right-click on an already captured hotspot: no cost")
+	check(gs.tokens() == tok and main.popups.last_text() == tr("TOAST_CAPTURE_DUP"), "right-click on an already captured hotspot: no cost")
 	# a message bubble without a hotspot: a miss
 	var bubble: Control = null
 	for n in get_nodes_in_group(CaptureRules.GROUP_SURFACE):
