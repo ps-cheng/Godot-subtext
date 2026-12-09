@@ -10,7 +10,8 @@ extends Control
 ## shifted towards the light), colourful against the cold UI.
 ##
 ## States (`state`): neutral, thinking (petals slowly rotate), happy, uneasy
-## (petals half closed, heavy lid), glitch (sliced / shifted bands). ThoughtBox
+## (petals half closed, heavy lid), glitch (sliced / shifted bands), sleep
+## (standby: petals drooping, eye closed, a small "z"; static). ThoughtBox
 ## picks the state from iris_mood and from what the zone is doing.
 ##
 ## Swappable art: if assets/iris/<state>.png exists it is drawn (clipped to the
@@ -27,7 +28,7 @@ signal pressed
 
 const HEX_ASPECT := 0.8660254
 const SHAPES := ["iris", "hex", "diamond"]
-const STATES := ["neutral", "thinking", "happy", "uneasy", "glitch"]
+const STATES := ["neutral", "thinking", "happy", "uneasy", "glitch", "sleep"]
 ## Folder of the optional art (<state>.png). A static var so tests can point it elsewhere.
 static var art_dir := "res://assets/iris"
 
@@ -170,7 +171,7 @@ func _process(delta: float) -> void:
 			_glitch_seed += 1
 			_glitch_t = randf_range(0.06, 0.22)
 			dirty = true
-	if state != "glitch" and state != "happy":
+	if state != "glitch" and state != "happy" and state != "sleep":
 		_next_blink -= delta
 		if _next_blink <= 0.0:
 			_blink = 0.14
@@ -352,6 +353,9 @@ func _draw_flower(hc: Vector2, h: float, ol: float, k: float, mask: PackedVector
 			close = 0.55
 		"glitch":
 			close = 0.2
+		"sleep":
+			close = 0.42
+			spread = 0.92
 	var rot := _rot if state == "thinking" else 0.0
 	if state == "thinking" and Motion.reduced():
 		rot = PI / 9.0
@@ -377,6 +381,20 @@ func _draw_flower(hc: Vector2, h: float, ol: float, k: float, mask: PackedVector
 			draw_polyline(seg, INK, ol * 1.3, true)
 		for s in [-1.0, 1.0]:
 			_fill_clipped(_circle(hc + Vector2(s * er * 1.55, er * 0.95), er * 0.28, 16), Color(BLUSH, 0.85), mask)
+		return
+	if state == "sleep":
+		# closed eye (a downward arc under a heavy lid) + a small "z"
+		var cl := PackedVector2Array()
+		for j in 13:
+			var t := PI * j / 12.0
+			cl.append(hc + Vector2(-cos(t) * er * 0.62, sin(t) * er * 0.32 + er * 0.05))
+		for seg in Geometry2D.intersect_polyline_with_polygon(cl, mask):
+			draw_polyline(seg, INK, ol * 1.2, true)
+		var zc := hc + Vector2(er * 2.3, -er * 2.1)
+		var zs := er * 0.55
+		var z := PackedVector2Array([zc + Vector2(-zs, -zs), zc + Vector2(zs, -zs), zc + Vector2(-zs, zs), zc + Vector2(zs, zs)])
+		for seg in Geometry2D.intersect_polyline_with_polygon(z, mask):
+			draw_polyline(seg, Color(color, 0.9), maxf(1.5, ol * 0.8), true)
 		return
 	if blink:
 		_line_clipped(hc + Vector2(-er * 0.7, 0), hc + Vector2(er * 0.7, 0), INK, ol * 1.2, mask)

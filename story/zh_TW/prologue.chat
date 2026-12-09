@@ -38,6 +38,11 @@
 #      陳立的帳號上線之後，標題列的頭像（綠色狀態點）或狀態文字可以被擷取。
 @hotspot chen_online | header:chen.avatar, header:chen.status | presence_is("chen", "online")
 
+# ---- 回顧（可省略）：玩家回頭看「已結束」的工作階段時，IRIS 區顯示的思考 ---------
+#      工作階段（角色 id，或 角色id#N＝和這個角色的第 N 次）| 思考內容 | 條件（可省略）
+#      沒有符合的回顧時，IRIS 區是「待機中」（頭像睡著、變暗）。草稿，可刪。
+@review zhou | 四百八十萬，服務內容只寫「資料策略諮詢」。還有疑點。 | not has("langheng")
+
 # ---- 推論：id = 線索 + 線索 | 名稱 | 說明 -------------------------------
 @hypothesis h_seat_is_chen = predecessor + report_policy | 林以真坐的是陳立的位子 | 「已經不在」的前一個人，就是公司不准談論的陳立。
 @hypothesis h_chen_asked_iris = note_dont_ask + v1_shutdown | 陳立曾經問過 IRIS 某件事 | 他留下「不要問 IRIS」，而 v1 在同一週被下架。他問了什麼？

@@ -33,6 +33,14 @@ extends Control
 ## colour and the name plate in place; set_speaker("iris") reverts.
 ## add_thought(..., by = id) switches automatically (a speaker change starts a
 ## new burst); clear_bubble() (new session) reverts to IRIS.
+## Sessions: thoughts belong to the session they came from (entries[].key =
+## live_key, set by main.gd at each session start). Viewing another session
+## (view_past) shows THAT session: its last thought (not ended), or for an
+## ended session the authored review lines (@review, main.gd evaluates them)
+## or the standby state (portrait asleep + dimmed, 「（待機中）」 + its last
+## thought, dim). Idle quips only in the live view. A live thought that
+## arrives meanwhile waits; the zone says so and a click returns to it
+## (return_live_requested).
 ## History: click the portrait, the 「紀錄 H」 button, or press H. All thoughts
 ## of this run, grouped by session. Lines are markable like messages.
 ## Mood: `do iris_mood("uneasy")` tints the zone + frame (MOODS) and sets the
@@ -44,6 +52,8 @@ signal history_toggled(open: bool)
 signal reveal_done
 ## The player advanced past the waiting line (click / Space / Enter / fast mode).
 signal advanced
+## Viewing a past session while a live line waits: the player clicked to go back.
+signal return_live_requested
 
 ## Zone height = window height x ZONE_RATIO (narrow: ZONE_RATIO_NARROW), clamped
 ## to [ZONE_MIN_H, ZONE_MAX_H]; the portrait is PORTRAIT_RATIO x that, at most
@@ -77,6 +87,10 @@ const CLICK_SLOP := 6.0
 ## ▼ blink period (s); steady with reduce motion.
 const MORE_BLINK := 0.5
 const MORE_MARK := "▼"
+## Standby (an ended session with no review): frame / plate colour and the
+## portrait's dimming.
+const STANDBY_COLOR := Color("6b7480")
+const STANDBY_DIM := Color(0.55, 0.58, 0.64)
 const THOUGHT_HOLD := 18.0
 const IDLE_MIN := 20.0
 const IDLE_MAX := 40.0
@@ -169,6 +183,13 @@ var _more: Label                   # ▼
 var _more_t := 0.0
 var _click_area: Control           # the zone band right of the portrait: click = advance
 var _press := {}                   # {pos, skipped} of the current left press in the zone
+## Key of the session the script runs in (main.gd); new thoughts get it.
+var live_key := -1
+var _view_key := -1                # -1 = the live session is viewed; else a past session's key
+var _past := {}                    # past view: {kind: review|last|standby, lines: [{text, spans}], i, last: entry}
+var _past_box: VBoxContainer
+var _past_labels: Array = []
+var _notice: Label                 # "live thought waiting" (past view)
 
 
 func _init() -> void:
@@ -244,6 +265,18 @@ func _build() -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_head.add_child(sp)
+	_notice = Label.new()
+	_notice.name = "LiveNotice"
+	_notice.theme_type_variation = UITheme.V_MONO_DIM
+	_notice.text = tr("UI_THOUGHT_LIVE_WAITING")
+	_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_notice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_notice.clip_text = true
+	_notice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_notice.size_flags_stretch_ratio = 6.0
+	_notice.visible = false
+	_head.add_child(_notice)
 	_history_btn = Button.new()
 	_history_btn.flat = true
 	_history_btn.theme_type_variation = UITheme.V_LINK
@@ -271,6 +304,14 @@ func _build() -> void:
 	_idle_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_idle_label.clip_text = true
 	add_child(_idle_label)
+
+	_past_box = VBoxContainer.new()
+	_past_box.name = "Past"
+	_past_box.visible = false
+	_past_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_past_box.add_theme_constant_override("separation", 4)
+	_past_box.clip_contents = true
+	add_child(_past_box)
 
 	_more = Label.new()
 	_more.name = "More"
@@ -384,7 +425,7 @@ func set_speaker(id: String) -> void:
 ## Colour of a speaker (IRIS: the current mood).
 func color(id := "") -> Color:
 	if id == "":
-		id = speaker
+		id = _shown_speaker()
 	if id == IRIS:
 		return MOODS.get(mood, MOODS.calm)
 	return speakers.get(id, {}).get("color", UITheme.PERM)
@@ -401,16 +442,29 @@ func _apply_mood() -> void:
 		_show_idle(false)
 
 
+## Who the zone shows: the live speaker, but always IRIS while a past session is viewed.
+func _shown_speaker() -> String:
+	return IRIS if _view_key >= 0 else speaker
+
+
+## The colour actually drawn (standby greys IRIS out).
+func _display_color() -> Color:
+	if is_standby():
+		return STANDBY_COLOR
+	return color()
+
+
 ## Portrait look, border, name plate and line prefixes follow the speaker.
 func _apply_speaker() -> void:
 	if bubble == null:
 		return
-	var sp: Dictionary = speakers.get(speaker, speakers[IRIS])
-	var c := color()
+	var who := _shown_speaker()
+	var sp: Dictionary = speakers.get(who, speakers[IRIS])
+	var c := _display_color()
 	portrait.shape = String(sp.shape)
 	portrait.image = sp.get("image", null)
 	portrait.color = c
-	portrait.tooltip_text = tr("UI_THOUGHTS_TIP") if speaker == IRIS else String(sp.name)
+	portrait.tooltip_text = tr("UI_THOUGHTS_TIP") if who == IRIS else String(sp.name)
 	var ps := StyleBoxFlat.new()
 	ps.bg_color = Color(c, 0.1)
 	ps.border_color = c
@@ -420,12 +474,17 @@ func _apply_speaker() -> void:
 	ps.content_margin_top = 2
 	ps.content_margin_bottom = 2
 	_plate.add_theme_stylebox_override("panel", ps)
-	_bubble_head.text = String(sp.head)
+	var head := String(sp.head)
+	if _view_key >= 0:
+		head = tr("UI_THOUGHT_HEAD_STANDBY") if is_standby() else (tr("UI_THOUGHT_HEAD_REVIEW") if _past.get("kind", "") == "review" else head)
+	_bubble_head.text = head
 	_bubble_head.add_theme_color_override("font_color", c)
+	_notice.add_theme_color_override("font_color", color(speaker) if speaker != IRIS else MOODS.get(mood, MOODS.calm))
 	for l in _bubble_lines:
 		var pre: Label = l.row.get_child(0)
 		pre.add_theme_color_override("font_color", c)
 	_update_face()
+	_update_more()
 	queue_redraw()
 
 
@@ -438,12 +497,17 @@ func _update_face() -> void:
 	if portrait == null:
 		return
 	var st: String = MOOD_FACE.get(mood, "neutral")
-	if speaker == IRIS:
+	portrait.self_modulate = STANDBY_DIM if is_standby() else Color.WHITE
+	if is_standby():
+		st = "sleep"
+	elif _view_key >= 0:
+		pass   # a past session: IRIS's plain face for its mood
+	elif speaker == IRIS:
 		if _revealing and st == "neutral":
 			st = "thinking"
 		elif not _current and not quiet and st == "neutral" and String(_idle_line.get("face", "")) != "":
 			st = String(_idle_line.face)
-	if face_override != "":
+	if face_override != "" and not is_standby():
 		st = face_override
 	portrait.state = st
 
@@ -469,6 +533,8 @@ func place(g: Dictionary, narrow: bool) -> void:
 	bubble.size = body.size
 	_idle_label.position = body.position
 	_idle_label.size = body.size
+	_past_box.position = body.position
+	_past_box.size = body.size
 	_more.size = _more.get_combined_minimum_size()
 	_more.position = (body.end - _more.size - Vector2(2, 0)).round()
 	var zt: float = g.zone_top
@@ -543,7 +609,7 @@ func _place_history() -> void:
 func _draw() -> void:
 	if _geo.is_empty() or _zone_poly.size() < 3:
 		return
-	var c := color()
+	var c := _display_color()
 	draw_colored_polygon(_zone_poly, ZONE_BG)
 	var zt: float = _geo.zone_top
 	var fr: float = _geo.frame_right
@@ -570,7 +636,7 @@ func add_thought(text: String, spans: Array, new_burst: bool, source: Dictionary
 	if not speakers.has(by):
 		push_warning("ThoughtBox: unknown speaker '%s', using iris" % by)
 		by = IRIS
-	entries.append({"text": text, "spans": spans, "who": source.get("who", ""), "when": source.get("when", ""), "session": session, "stamp": stamp, "speaker": by})
+	entries.append({"text": text, "spans": spans, "who": source.get("who", ""), "when": source.get("when", ""), "session": session, "stamp": stamp, "speaker": by, "key": live_key})
 	skip_reveal()
 	var burst := new_burst or by != _lines_by or not _current
 	if burst:
@@ -640,6 +706,7 @@ func clear_bubble() -> void:
 	_token += 1
 	skip_reveal()
 	_release_wait()
+	_leave_past()
 	_clear_lines()
 	_current = false
 	bubble.visible = false
@@ -669,6 +736,12 @@ func _show_bubble(burst: bool) -> void:
 	if _idle_tween:
 		_idle_tween.kill()
 	_idle_label.visible = false
+	if _view_key >= 0:
+		# a past session is on screen: the live line waits there (notice), silently
+		bubble.visible = false
+		bubble.modulate.a = 1.0
+		_update_more()
+		return
 	bubble.visible = true
 	if _tween:
 		_tween.kill()
@@ -776,14 +849,26 @@ func is_waiting() -> bool:
 	return _waiting
 
 
-## Something a click / Space / Enter would act on (finish a reveal or advance).
+## Something a click / Space / Enter would act on (finish a reveal or advance;
+## past view: the next review line, or back to the live session).
 func can_advance() -> bool:
+	if _view_key >= 0:
+		return _past_more() or _waiting or _revealing
 	return _revealing or _waiting
 
 
 ## The player's "next": finishes a revealing line first, else advances past the
 ## waiting line. Returns true if it did something.
 func advance() -> bool:
+	if _view_key >= 0:
+		if _past_more():
+			_past.i += 1
+			_build_past()
+			return true
+		if _waiting or _revealing:
+			return_live_requested.emit()
+			return true
+		return false
 	if _revealing:
 		skip_reveal()
 		return true
@@ -810,12 +895,13 @@ func more_shown() -> bool:
 func _update_more() -> void:
 	if _more == null:
 		return
-	var on := _waiting and not _revealing
+	var on := (_waiting and not _revealing) if _view_key < 0 else _past_more()
 	if on != _more.visible:
 		_more.visible = on
 		_more_t = 0.0
 		_more.modulate.a = 1.0
-	_more.add_theme_color_override("font_color", color())
+	_more.add_theme_color_override("font_color", _display_color())
+	_notice.visible = _view_key >= 0 and (_waiting or _revealing)
 
 
 ## Zone background / bubble: press finishes a reveal; a click (press + release
@@ -857,7 +943,7 @@ func _process(delta: float) -> void:
 			_auto_left = FAST_ADVANCE * (float(gs.text_speed) if gs != null else 1.0)
 		_auto_left -= delta
 		if _auto_left <= 0.0:
-			advance()
+			_release_wait()
 	else:
 		_auto_left = -1.0
 	# ▼ blinks (only touches the label when its phase flips)
@@ -866,6 +952,8 @@ func _process(delta: float) -> void:
 		var a := 1.0 if Motion.reduced() or int(_more_t / MORE_BLINK) % 2 == 0 else 0.25
 		if _more.modulate.a != a:
 			_more.modulate.a = a
+	if _view_key >= 0:
+		return   # a past session: no hold timer, no idle quips
 	var tr_: Rect2 = _geo.text
 	_hovering = _current and tr_.grow(6.0).has_point(get_local_mouse_position())
 	if _current:
@@ -902,6 +990,146 @@ func release() -> void:
 	_show_idle(false)
 
 
+# ---------------------------------------------------------------- sessions (live / past view)
+
+## The live session is on screen again (its current line or idle quips).
+func view_live() -> void:
+	if _view_key < 0:
+		return
+	_leave_past()
+	if _current:
+		bubble.visible = true
+		bubble.modulate.a = 1.0
+		_fit_lines.call_deferred()
+	else:
+		_show_idle(false)
+	_apply_speaker()
+
+
+## Another (past) session is on screen. review: authored review lines that
+## apply ([{text, spans}], main.gd evaluates @review); ended: the session has
+## ended. Shows: review lines (one at a time, click for the next) > for a
+## session that has not ended, its last thought > standby.
+func view_past(key: int, review: Array = [], ended := true) -> void:
+	_leave_past()
+	_view_key = key
+	var last := last_thought_of(key)
+	var kind := "standby"
+	var lines: Array = []
+	if not review.is_empty():
+		kind = "review"
+		lines = review.duplicate()
+	elif not ended and not last.is_empty():
+		kind = "last"
+		lines = [last]
+	_past = {"kind": kind, "lines": lines, "i": 0, "last": last}
+	bubble.visible = false
+	_idle_label.visible = false
+	if _idle_tween:
+		_idle_tween.kill()
+	_past_box.visible = true
+	_build_past()
+	_apply_speaker()
+
+
+## Key of the viewed session (-1 = live).
+func viewed_key() -> int:
+	return _view_key
+
+
+## "review" | "last" | "standby" while a past session is viewed, else "".
+func past_kind() -> String:
+	return String(_past.get("kind", "")) if _view_key >= 0 else ""
+
+
+func is_standby() -> bool:
+	return _view_key >= 0 and _past.get("kind", "") == "standby"
+
+
+## Texts on screen in the past view (tests).
+func past_texts() -> Array:
+	return _past_labels.map(func(l): return String(l.get_meta("plain", "")))
+
+
+## The last IRIS thought of a session ({} if none).
+func last_thought_of(key: int) -> Dictionary:
+	for i in range(entries.size() - 1, -1, -1):
+		var e: Dictionary = entries[i]
+		if int(e.get("key", -1)) == key and String(e.get("speaker", IRIS)) == IRIS:
+			return e
+	return {}
+
+
+func _past_more() -> bool:
+	return _view_key >= 0 and int(_past.get("i", 0)) < _past.get("lines", []).size() - 1
+
+
+func _leave_past() -> void:
+	_view_key = -1
+	_past = {}
+	_clear_past()
+	if _past_box != null:
+		_past_box.visible = false
+
+
+func _clear_past() -> void:
+	for l in _past_labels:
+		if drop_label.is_valid():
+			drop_label.call(l)
+	_past_labels.clear()
+	if _past_box == null:
+		return
+	for c in _past_box.get_children():
+		_past_box.remove_child(c)
+		c.queue_free()
+
+
+func _build_past() -> void:
+	_clear_past()
+	var kind := String(_past.kind)
+	var src_who := tr("UI_THOUGHT_SOURCE")
+	if kind == "standby":
+		var st := Label.new()
+		st.theme_type_variation = UITheme.V_IDLE
+		st.text = tr("UI_THOUGHT_STANDBY")
+		st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_past_box.add_child(st)
+		var last: Dictionary = _past.get("last", {})
+		if not last.is_empty() and make_label.is_valid():
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 6)
+			var cap := Label.new()
+			cap.theme_type_variation = UITheme.V_MONO_DIM
+			cap.text = tr("UI_THOUGHT_LAST") % (String(last.stamp) if String(last.get("stamp", "")) != "" else "--:--")
+			cap.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			row.add_child(cap)
+			var l: RichTextLabel = make_label.call({"text": last.text, "spans": last.spans}, {"kind": "think", "who": src_who, "when": last.get("when", "")})
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			l.modulate.a = 0.75
+			row.add_child(l)
+			_past_labels.append(l)
+			_past_box.add_child(row)
+	else:
+		var e: Dictionary = _past.lines[int(_past.i)]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var pre := Label.new()
+		pre.theme_type_variation = UITheme.V_THOUGHT_PREFIX
+		pre.text = "›"
+		pre.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		pre.add_theme_color_override("font_color", color(IRIS))
+		row.add_child(pre)
+		if make_label.is_valid():
+			var l: RichTextLabel = make_label.call({"text": e.text, "spans": e.get("spans", [])}, {"kind": "think", "who": src_who, "when": e.get("when", "")})
+			l.theme_type_variation = UITheme.V_THOUGHT
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			l.gui_input.connect(_on_label_input.bind(l))
+			row.add_child(l)
+			_past_labels.append(l)
+		_past_box.add_child(row)
+	_update_more()
+
+
 func _next_idle() -> void:
 	_idle_line = idle.pick(chapter, mood) if idle != null else {}
 	_show_idle(true)
@@ -916,7 +1144,7 @@ func _show_idle(fade: bool) -> void:
 		_idle_line = idle.pick(chapter, mood)
 	_idle_label.text = QUIET_TEXT if quiet else String(_idle_line.get("text", ""))
 	_update_face()
-	if _current:
+	if _current or _view_key >= 0:
 		_idle_label.visible = false
 		return
 	_idle_label.visible = true

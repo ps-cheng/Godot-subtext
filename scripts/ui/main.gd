@@ -526,11 +526,17 @@ func _on_session_started(ch: Dictionary, time_text: String) -> void:
 	hb.add_child(tb)
 	session_list.add_child(btn)
 
+	var nth := 1
+	for s in _sessions:
+		if String(s.char.id) == String(ch.id):
+			nth += 1
 	var entry := {
 		"box": box, "button": btn, "hbox": hb, "avatar": av, "text_box": tb, "time_label": tl,
 		"name": ch.name, "char": ch, "clock": time_text,
 		"perms": GameState.session_perms.duplicate(),
 		"vc": _parse_clock(time_text),
+		"key": _sessions.size(),   # thoughts of this session carry it (ThoughtBox.live_key)
+		"nth": nth,                # n-th session with this character (@review 角色#N)
 	}
 	btn.pressed.connect(func(): _view_session(entry))
 	_sessions.append(entry)
@@ -538,6 +544,7 @@ func _on_session_started(ch: Dictionary, time_text: String) -> void:
 	_clear_caret()
 	_thought_burst = false
 	thought_box.clear_bubble()
+	thought_box.live_key = int(entry.key)
 	_apply_layout()
 	_view_session(entry)
 	_refresh_inspector()
@@ -615,10 +622,32 @@ func _view_session(entry: Dictionary) -> void:
 	var live: bool = entry == _live
 	back_live_button.visible = not live
 	choice_box.visible = live
+	# the IRIS zone follows the viewed session (its thoughts / review / standby)
+	if live:
+		thought_box.view_live()
+	else:
+		thought_box.view_past(int(entry.key), review_lines(entry), bool(entry.get("ended", false)))
 	_refresh_header()
 	_scroll_to_bottom()
 	if switching:
 		_session_transition()
+
+
+## Authored @review lines that apply to a session entry (character + optional
+## #N, condition true now): [{text, spans}]. Only for ended sessions.
+func review_lines(entry: Dictionary) -> Array:
+	var out: Array = []
+	if not entry.get("ended", false):
+		return out
+	for rv in _data.get("defs", {}).get("reviews", []):
+		if String(rv.char) != String(entry.char.id):
+			continue
+		if int(rv.nth) > 0 and int(rv.nth) != int(entry.get("nth", 1)):
+			continue
+		if String(rv.cond) != "" and not runner.eval_condition(String(rv.cond)):
+			continue
+		out.append({"text": rv.text, "spans": rv.spans, "when": entry.get("clock", "")})
+	return out
 
 
 ## Session switch: the log fades in. (The header is NOT animated: an avatar
@@ -981,6 +1010,7 @@ func _build_thought_box() -> void:
 	# begins; the zone's border and the portrait's frame are drawn over them)
 	thought_box.mood = GameState.iris_mood
 	thought_box.quiet = GameState.iris_quiet
+	thought_box.return_live_requested.connect(func(): _view_session(_live))
 	thought_box.history_toggled.connect(func(open):
 		if open:
 			if board.is_open():

@@ -64,6 +64,11 @@ UI_THOUGHT_HEAD,IRIS · 內部推理,IRIS · internal
 UI_THOUGHT_HISTORY_BTN,紀錄 H,log H
 UI_THOUGHT_HISTORY,IRIS 思考紀錄　%d,IRIS thought log　%d
 UI_THOUGHT_SOURCE,IRIS（思考）,IRIS (thought)
+UI_THOUGHT_HEAD_STANDBY,IRIS · 待機中,IRIS · standby
+UI_THOUGHT_HEAD_REVIEW,IRIS · 回顧,IRIS · review
+UI_THOUGHT_STANDBY,（待機中）,(standing by)
+UI_THOUGHT_LAST,最後的思考 %s,last thought %s
+UI_THOUGHT_LIVE_WAITING,● 進行中的工作階段有新的思考 · 點一下返回,● New thought in the live session · click to return
 UI_CAPTURE_BTN,擷取畫面（C）,Capture (C)
 UI_CAPTURE_HINT,"擷取：拖曳框選畫面上可疑的地方 · 框越大越貴（上限 %d%%）· 右鍵／Esc／C 取消","Capture: drag a box around something suspicious · bigger costs more (max %d%%) · right-click / Esc / C cancels"
 UI_CAPTURE_COST,%d Token · %.1f%%,%d tokens · %.1f%%

@@ -255,6 +255,23 @@ IRIS 區**只放 IRIS 的內心話**；選項（候選輸出）照舊在聊天�
   滑鼠停在文字上、正在看紀錄時不會計時。之後換成閒置台詞。
 - **可標記**：思考文字可以選取，按 `E`／右鍵標記，規則和訊息一樣（`[clue=…]` 才算、沒有線索扣 5）。來源標籤：「IRIS（思考）」。
 
+### 思考屬於工作階段（看別的工作階段時）
+
+每一句思考都記得它是在哪個工作階段出現的（`ThoughtBox.entries[].key`＝工作階段的編號，`main.gd` 在每個工作階段開始時設定 `live_key`）。
+IRIS 區永遠顯示**目前在看的那個工作階段**：
+
+| 在看的工作階段 | IRIS 區 |
+|---|---|
+| 進行中的（live） | 照常：目前這句思考（▼ 等玩家點）或閒置台詞 |
+| 別的、**還沒結束** | 那個工作階段的最後一句思考（可以標記） |
+| 別的、**已結束**，且劇本有寫符合條件的 `@review` | **回顧**：名牌「IRIS · 回顧」，回顧的句子一次一句（有下一句時 ▼，點一下看下一句）。IRIS 頭像正常 |
+| 別的、**已結束**，沒有回顧 | **待機中**：頭像睡著（`sleep`：花瓣下垂、閉眼、一個小「z」）＋變暗（`STANDBY_DIM`），邊線／名牌變灰（`STANDBY_COLOR`），名牌「IRIS · 待機中」；文字「（待機中）」，下面一行暗暗的「最後的思考 HH:MM」＋那個工作階段的最後一句思考（可以標記；沒有思考就只有「（待機中）」） |
+
+- **閒置台詞只在進行中的工作階段出現**（看別的工作階段時不換台詞、不顯示）。
+- 看別的工作階段時，進行中的工作階段如果出現新的思考：IRIS 區**不會**跳過去，名牌那一列右邊出現「● 進行中的工作階段有新的思考 · 點一下返回」，
+  劇本照樣停著等；點 IRIS 區／`Space`／`Enter` 會回到進行中的工作階段，再點一下才往下走（快轉 `F` 時照常自動往下走）。
+- 回顧的語法見 `docs/寫作指南.md`「回顧（`@review`）」。`main.gd` 的 `review_lines(entry)` 在每次切換過去時判斷條件。
+
 ### 閒置台詞
 
 - 沒有正在顯示的思考時（開場、思考結束後、新的工作階段），文字區顯示一句**閒置台詞**，例如「（運作中……）」。
@@ -277,9 +294,10 @@ IRIS 區**只放 IRIS 的內心話**；選項（候選輸出）照舊在聊天�
 | `happy` | 閒置台詞標了 `[face=happy]` | 花瓣張大、眼睛笑成 ∩、腮紅 |
 | `uneasy` | `do iris_mood("uneasy")` | 花瓣半閉、眼皮蓋住上半、瞳孔縮小往旁邊看 |
 | `glitch` | `do iris_mood("alert")` | 整張圖分成幾條橫帶左右錯開、彩色雜訊條、眼睛打叉 |
+| `sleep` | 看已結束、沒有回顧的工作階段（待機中） | 花瓣下垂、閉眼、旁邊一個小「z」；整張圖變暗（靜態） |
 
   `thought_box.face_override = "happy"` 可以強制指定（給之後的劇本／提示 agent 用，`""` 還原）。減少動態時不轉、不眨眼、雜訊不跳動。
-- **換成正式的圖**：把 PNG 放到 `assets/iris/<狀態>.png`（`neutral.png`、`thinking.png`、`happy.png`、`uneasy.png`、`glitch.png`），
+- **換成正式的圖**：把 PNG 放到 `assets/iris/<狀態>.png`（`neutral.png`、`thinking.png`、`happy.png`、`uneasy.png`、`glitch.png`、`sleep.png`），
   有圖就用圖、沒有就用程式畫的；某個狀態沒有圖時先用 `neutral.png`。圖片會**裁成六角形**（等比放大到填滿、置中）。
   建議尺寸 **866×1000**（六角形的比例 0.866：1）；臉放在離上緣約 40% 的地方；四個角會被六角形切掉，不要放重要的東西。
   `glitch.png` 存在時，上面仍會疊彩色雜訊條。
@@ -455,6 +473,9 @@ Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/inspect
 # IRIS 區：思考不進對話紀錄、一次一句、逐字出現、點擊／Space／Enter 才往下走（▼、拖曳選字不算、E 標記不會往下走、推論板開著時 Enter 不算、F 自動往下走）、紀錄（H／頭像）、可標記、5 種視窗大小的版面（選項／對話／左欄／抽屜／擷取提示都不碰到 IRIS 區與凸出的頭像；文字留白；1280×720 對話紀錄放得下 ≥ 5 則泡泡）、
 #   閒置台詞與 iris_quiet、iris_idle.txt 格式、減少動態、iris_mood → 表情、換說話者、assets/iris/*.png 取代（headless）
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/thought_box_test.gd
+# 思考屬於工作階段：@review 語法、跑完序章後看各個已結束的工作階段（待機中＋最後一句／回顧、條件、#N、一次一句）、閒置台詞只在進行中、
+#   看過去的工作階段時進行中出現新思考（提示＋點一下返回）（headless）
+Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/session_thoughts_test.gd
 # 擷取：@hotspot／@clue 選項解析、錨點語法、花費與上限、框選成功／失敗／太大、右鍵、條件、三種寬度的錨點位置、擷取模式、檔案／行事曆／表格／信件錨點（headless）
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/capture_test.gd
 # 擷取截圖（會開視窗）：capture_drag_1280x720 / 520x760（拖曳中＋花費）、capture_oversize（紅框）、capture_flash（快門）、capture_board_1280x720 / 520x760（照片卡）

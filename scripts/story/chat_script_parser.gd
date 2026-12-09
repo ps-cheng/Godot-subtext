@@ -13,6 +13,7 @@ var defs := {
 	"hypotheses": {},  # id -> {id, requires:Array, name, desc}
 	"files": {},       # id -> {id, title, perm, path} (type is declared inside the file)
 	"hotspots": [],    # [{clue, anchors: Array, cond, line}] — capture targets (see CaptureRules)
+	"reviews": [],     # [{char, nth (0 = every session), text, spans, cond, line}] — IRIS zone, ended session viewed
 }
 
 ## Card kinds a clue may declare with `kind=` (board/board_cards.gd KINDS minus "hypothesis").
@@ -306,6 +307,23 @@ func _parse_def(ln: Dictionary) -> void:
 					_err(ln, "@hotspot %s：%s" % [cols[0], pa.error])
 				anchors.append(an)
 			defs.hotspots.append({"clue": cols[0], "anchors": anchors, "cond": _col(cols, 2, ""), "line": ln.line})
+		"review":
+			# @review 工作階段 | 思考內容 | 條件（可省略）   工作階段 = 角色id 或 角色id#N（第 N 次）
+			if cols.size() < 2 or String(cols[0]) == "" or String(cols[1]) == "":
+				_err(ln, "@review 格式：@review 角色id[#N] | 思考內容 | 條件（可省略）")
+				return
+			var who := String(cols[0])
+			var nth := 0
+			var sharp := who.find("#")
+			if sharp >= 0:
+				var n_txt := who.substr(sharp + 1).strip_edges()
+				who = who.substr(0, sharp).strip_edges()
+				if not n_txt.is_valid_int() or int(n_txt) < 1:
+					_err(ln, "@review %s：#後面要是 1 以上的數字（第幾次工作階段）" % cols[0])
+					return
+				nth = int(n_txt)
+			var rich := parse_rich(String(cols[1]))
+			defs.reviews.append({"char": who, "nth": nth, "text": rich.text, "spans": rich.spans, "cond": _col(cols, 2, ""), "line": ln.line})
 		"hypothesis":
 			var head: String = cols[0]
 			var eq := head.find("=")
@@ -345,6 +363,12 @@ func _validate(body: Array, labels: Dictionary) -> void:
 	for hs in defs.hotspots:
 		if not defs.clues.has(hs.clue):
 			errors.append("%s:%d: 熱區用到未定義的線索 %s" % [_source, hs.line, hs.clue])
+	for rv in defs.reviews:
+		if not defs.characters.has(rv.char):
+			errors.append("%s:%d: @review 用到未定義的角色 %s" % [_source, rv.line, rv.char])
+		for sp in rv.spans:
+			if not defs.clues.has(sp.id):
+				errors.append("%s:%d: 未定義的線索 %s" % [_source, rv.line, sp.id])
 	_validate_block(body, labels)
 
 
