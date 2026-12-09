@@ -68,6 +68,20 @@ UI_THOUGHT_HEAD_STANDBY,IRIS · 待機中,IRIS · standby
 UI_THOUGHT_HEAD_REVIEW,IRIS · 回顧,IRIS · review
 UI_THOUGHT_STANDBY,（待機中）,(standing by)
 UI_THOUGHT_LAST,最後的思考 %s,last thought %s
+UI_HINT_HEAD,LYCORIS · 支援助理,LYCORIS · support assistant
+UI_HINT_HEAD_TIER,LYCORIS · 支援助理　提示 %d/%d,LYCORIS · support assistant　hint %d/%d
+UI_HINT_BTN,提示 · %d,Hint · %d
+UI_HINT_BTN_REPLAY,提示 · 重看,Hint · again
+UI_HINT_BTN_NONE,提示 · —,Hint · —
+UI_HINT_TIP,"請 LYCORIS 給提示：第 %d/%d 層（%s），-%d Token。每一層越來越直接、越貴。","Ask LYCORIS for a hint: tier %d/%d (%s), -%d tokens. Each tier is more direct and costs more."
+UI_HINT_TIP_REPLAY,再看一次最後一層提示（免費）。,Read the last hint again (free).
+UI_HINT_TIP_NONE,目前沒有可以提示的地方。,No hint available right now.
+UI_HINT_TIP_TOKENS,Token 不足：下一層提示需要 %d。,Not enough tokens: the next hint costs %d.
+UI_HINT_TIP_BUSY,LYCORIS 正在回覆。,LYCORIS is replying.
+UI_HINT_TIP_PAST,回到進行中的工作階段才能請求提示。,Return to the live session to ask for a hint.
+UI_HINT_TIER_1,輕推一下,a nudge
+UI_HINT_TIER_2,指出方向,a direction
+UI_HINT_TIER_3,直接答案,the answer
 UI_THOUGHT_LIVE_WAITING,● 進行中的工作階段有新的思考 · 點一下返回,● New thought in the live session · click to return
 UI_CAPTURE_BTN,擷取畫面（C）,Capture (C)
 UI_CAPTURE_HINT,"擷取：拖曳框選畫面上可疑的地方 · 框越大越貴（上限 %d%%）· 右鍵／Esc／C 取消","Capture: drag a box around something suspicious · bigger costs more (max %d%%) · right-click / Esc / C cancels"

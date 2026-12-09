@@ -21,13 +21,16 @@ extends Control
 ## top, nothing important in the 4 corner triangles the hexagon cuts off.
 ##
 ## Another AI (hint agent, ThoughtBox.set_speaker) uses shape "hex"/"diamond"
-## (a cold geometric glyph in its colour) or `image` (a Texture2D, clipped the
-## same way). Clickable inside the hexagon: emits `pressed`.
+## (a cold geometric glyph in its colour), "lycoris" (the hint agent LYCORIS:
+## a procedural spider-lily-headed figure in an old grey suit), or art: an
+## `image` (Texture2D) or an `art_folder` with <state>.png files (same rules
+## as assets/iris: missing state -> neutral.png -> procedural). Clipped to the
+## hexagon the same way. Clickable inside the hexagon: emits `pressed`.
 
 signal pressed
 
 const HEX_ASPECT := 0.8660254
-const SHAPES := ["iris", "hex", "diamond"]
+const SHAPES := ["iris", "hex", "diamond", "lycoris"]
 const STATES := ["neutral", "thinking", "happy", "uneasy", "glitch", "sleep"]
 ## Folder of the optional art (<state>.png). A static var so tests can point it elsewhere.
 static var art_dir := "res://assets/iris"
@@ -54,14 +57,35 @@ const JACKET := Color("2f6fdb")
 const JACKET_SH := Color("214fa3")
 const LANYARD := Color("ff6b5a")
 const BLUSH := Color("ff8fb1")
+# ---- LYCORIS (hint agent): spider lily head, old charcoal suit, no leaves
+const LY_BG := Color("26141a")
+const LY_PETAL := Color("d8434e")
+const LY_PETAL_SH := Color("9c2533")
+const LY_STAMEN := Color("e86a6f")
+const LY_ANTHER := Color("f2b134")
+const LY_SUIT := Color("4a4f5a")
+const LY_SUIT_SH := Color("33373f")
+const LY_TIE := Color("7a1d28")
+const LY_STEM := Color("3f7a4c")
+const LY_STEM_SH := Color("2b5636")
+const LY_EYE := Color("e9d9b0")
+const LY_MONOCLE := Color("c9a25a")
 
 var shape := "iris":
 	set(v):
 		shape = v if SHAPES.has(v) else "iris"
+		_update_process()
 		queue_redraw()
 var image: Texture2D = null:
 	set(v):
 		image = v
+		_update_process()
+		queue_redraw()
+## Folder with <state>.png art for a non-IRIS shape ("" = none).
+var art_folder := "":
+	set(v):
+		art_folder = v
+		_update_process()
 		queue_redraw()
 ## Frame colour (the speaker's colour; IRIS: the mood).
 var color := UITheme.ACCENT:
@@ -125,18 +149,32 @@ static func hex_points(r: Rect2) -> PackedVector2Array:
 
 ## The art file for a state, or null (procedural). Cached; a missing state
 ## falls back to neutral.png.
-func art_for(st: String) -> Texture2D:
-	if _art.has(st):
-		return _art[st]
+func art_for(st: String, folder := "") -> Texture2D:
+	if folder == "":
+		folder = art_dir
+	var key := "%s|%s" % [folder, st]
+	if _art.has(key):
+		return _art[key]
 	var tex: Texture2D = null
 	for name in [st, "neutral"]:
-		var p := "%s/%s.png" % [art_dir, name]
+		var p := "%s/%s.png" % [folder, name]
 		if ResourceLoader.exists(p) or FileAccess.file_exists(p):
 			tex = ImageClueCard.load_texture(p)
 			if tex != null:
 				break
-	_art[st] = tex
+	_art[key] = tex
 	return tex
+
+
+## The art drawn for the current shape/state, or null (procedural).
+func current_art() -> Texture2D:
+	if image != null:
+		return image
+	if shape == "iris":
+		return art_for(state)
+	if art_folder != "":
+		return art_for(state, art_folder)
+	return null
 
 
 # ---------------------------------------------------------------- animation
@@ -144,6 +182,8 @@ func art_for(st: String) -> Texture2D:
 func _animated() -> bool:
 	if Motion.reduced() or not is_visible_in_tree():
 		return false
+	if shape == "lycoris":
+		return current_art() == null and state == "thinking"
 	return shape == "iris" and image == null
 
 
@@ -195,13 +235,15 @@ func _draw() -> void:
 		var g := r.grow(r.size.y * 0.18 * pulse)
 		_loop(hex_points(g), Color(c, 0.6 * (1.0 - pulse)), 2.0)
 	draw_colored_polygon(hexp, BG_A)
-	var tex: Texture2D = image if shape != "iris" else (art_for(state) if image == null else image)
+	var tex: Texture2D = current_art()
 	if tex != null:
 		_draw_tex_in_hex(tex, hexp, r)
-		if shape == "iris" and state == "glitch":
+		if state == "glitch":
 			_draw_glitch_bars(r, hexp)
 	elif shape == "iris":
 		_draw_iris(r, hexp)
+	elif shape == "lycoris":
+		_draw_lycoris(r, hexp)
 	else:
 		_draw_glyph(r)
 	# frame: inner glow + line in the speaker colour
@@ -255,6 +297,160 @@ static func _ngon(c: Vector2, rad: float, n: int, rot: float) -> PackedVector2Ar
 		var a := rot + TAU * i / float(n) - PI * 0.5
 		pts.append(c + Vector2(cos(a), sin(a)) * rad)
 	return pts
+
+
+# ---- the procedural LYCORIS (hint agent)
+
+## A spider-lily-headed figure: six thin recurved red petals, long stamens
+## with gold anthers, one heavy-lidded eye behind a brass monocle; a leafless
+## stem (lycoris flowers and leaves never meet); an old charcoal suit, a narrow
+## wine tie, an old-style badge. Same cel style as IRIS.
+func _draw_lycoris(r: Rect2, hexp: PackedVector2Array) -> void:
+	var w := r.size.x
+	var h := r.size.y
+	var ol := maxf(2.0, h * 0.013)
+	var k := h * 0.024
+	var cx := w * 0.5
+	var hc := Vector2(cx, h * 0.4)
+	_fill_clipped(_circle(hc, h * 0.34, 40), LY_BG, hexp)
+	draw_arc(hc, h * 0.37, 0.0, TAU, 64, Color(color, 0.22), 1.0, true)
+	# -- body: old suit, shirt, narrow tie, badge
+	var neck_y := h * 0.7
+	var body := PackedVector2Array([
+		Vector2(cx - h * 0.09, neck_y), Vector2(cx + h * 0.09, neck_y),
+		Vector2(cx + h * 0.26, neck_y + h * 0.05), Vector2(cx + h * 0.37, neck_y + h * 0.13),
+		Vector2(cx + h * 0.43, neck_y + h * 0.23), Vector2(cx + h * 0.45, h + 4),
+		Vector2(cx - h * 0.45, h + 4), Vector2(cx - h * 0.43, neck_y + h * 0.23),
+		Vector2(cx - h * 0.37, neck_y + h * 0.13), Vector2(cx - h * 0.26, neck_y + h * 0.05),
+	])
+	_shape(body, LY_SUIT, LY_SUIT_SH, ol, k, hexp)
+	var shirt := PackedVector2Array([
+		Vector2(cx - h * 0.07, neck_y + h * 0.005), Vector2(cx + h * 0.07, neck_y + h * 0.005),
+		Vector2(cx + h * 0.03, h + 4), Vector2(cx - h * 0.03, h + 4),
+	])
+	_shape(shirt, SHIRT, SHIRT_SH, ol, k * 0.6, hexp)
+	var tie := PackedVector2Array([
+		Vector2(cx - h * 0.018, neck_y + h * 0.02), Vector2(cx + h * 0.018, neck_y + h * 0.02),
+		Vector2(cx + h * 0.024, neck_y + h * 0.2), Vector2(cx, neck_y + h * 0.235), Vector2(cx - h * 0.024, neck_y + h * 0.2),
+	])
+	_shape(tie, LY_TIE, Color(LY_TIE, 1.0).darkened(0.3), ol * 0.8, k * 0.4, hexp)
+	# lapels
+	for sgn in [-1.0, 1.0]:
+		var lap := PackedVector2Array([
+			Vector2(cx + sgn * h * 0.075, neck_y + h * 0.01), Vector2(cx + sgn * h * 0.15, neck_y + h * 0.04),
+			Vector2(cx + sgn * h * 0.06, neck_y + h * 0.24),
+		])
+		_shape(lap, LY_SUIT_SH, LY_SUIT_SH, ol * 0.8, 0.0, hexp)
+	# old badge clipped to the breast pocket, a red stripe, no lanyard
+	var bx := cx - h * 0.27
+	var by := neck_y + h * 0.15
+	var bw := h * 0.085
+	var badge := PackedVector2Array([Vector2(bx, by), Vector2(bx + bw, by), Vector2(bx + bw, by + bw * 1.1), Vector2(bx, by + bw * 1.1)])
+	_shape(badge, SHIRT, SHIRT_SH, ol * 0.8, k * 0.3, hexp)
+	_fill_clipped(PackedVector2Array([Vector2(bx, by + bw * 0.25), Vector2(bx + bw, by + bw * 0.25), Vector2(bx + bw, by + bw * 0.42), Vector2(bx, by + bw * 0.42)]), LY_PETAL, hexp)
+	_outline_clipped(badge, INK, ol * 0.8, hexp)
+	# -- leafless stem
+	var stem := PackedVector2Array([
+		Vector2(cx - h * 0.02, hc.y + h * 0.1), Vector2(cx + h * 0.02, hc.y + h * 0.1),
+		Vector2(cx + h * 0.028, neck_y + h * 0.02), Vector2(cx - h * 0.028, neck_y + h * 0.02),
+	])
+	_shape(stem, LY_STEM, LY_STEM_SH, ol, k * 0.5, hexp)
+	# -- head: stamens behind, six recurved petals, the eye + monocle
+	var er := h * 0.07
+	var sway := sin(_t * 1.6) * 0.06 if state == "thinking" and not Motion.reduced() else 0.0
+	var droop := 0.18 if state == "sleep" else 0.0
+	for i in 6:
+		var a := -PI * 0.5 + TAU * i / 6.0 + PI / 6.0 + sway
+		var d := Vector2(cos(a), sin(a))
+		var up := Vector2(d.x * 0.85, d.y - 0.55 + droop).normalized()
+		var base := hc + d * er * 0.6
+		var tip := hc + up * h * (0.31 - droop * 0.2)
+		var ctrl := base + d * h * 0.18
+		var pts := PackedVector2Array()
+		for j in 13:
+			var t := j / 12.0
+			pts.append(base.lerp(ctrl, t).lerp(ctrl.lerp(tip, t), t))
+		for seg in Geometry2D.intersect_polyline_with_polygon(pts, hexp):
+			draw_polyline(seg, INK, ol * 1.9, true)
+			draw_polyline(seg, LY_STAMEN, ol * 0.9, true)
+		_fill_clipped(_circle(tip, h * 0.017, 10), INK, hexp)
+		_fill_clipped(_circle(tip, h * 0.012, 10), LY_ANTHER, hexp)
+	for i in 6:
+		var a := -PI * 0.5 + TAU * i / 6.0 + sway * 0.5
+		_lily_petal(hc, a, er * 0.8, h * 0.19 * (1.0 - droop * 0.3), h * 0.05, droop, ol, k, hexp)
+	_draw_lycoris_eye(hc, er, ol, hexp)
+
+
+## One recurved petal: narrow, curving sideways, the tip curling back.
+func _lily_petal(hc: Vector2, a: float, base_r: float, length: float, width: float, droop: float, ol: float, k: float, mask: PackedVector2Array) -> void:
+	var d := Vector2(cos(a), sin(a))
+	var nrm := Vector2(-d.y, d.x)
+	var base := hc + d * base_r
+	var spine := PackedVector2Array()
+	var n := 14
+	for j in n + 1:
+		var t := float(j) / n
+		var curl := sin(t * PI * 0.9) * 0.22 + (0.0 if t < 0.7 else (t - 0.7) * 0.9)
+		spine.append(base + d * length * t + nrm * length * curl + Vector2(0, length * droop * t * t))
+	var left := PackedVector2Array()
+	var right := PackedVector2Array()
+	for j in spine.size():
+		var t := float(j) / n
+		var dir := (spine[mini(j + 1, n)] - spine[maxi(j - 1, 0)]).normalized()
+		var side := Vector2(-dir.y, dir.x)
+		var wv := width * 0.5 * pow(sin(PI * minf(t * 1.1, 1.0)), 0.6) * (1.0 - t * 0.35)
+		left.append(spine[j] + side * wv)
+		right.append(spine[j] - side * wv)
+	right.reverse()
+	var poly := left + right
+	_shape(poly, LY_PETAL, LY_PETAL_SH, ol * 0.9, k * 0.5, mask)
+	var mid := spine.slice(2, n - 1)
+	for seg in Geometry2D.intersect_polyline_with_polygon(mid, mask):
+		draw_polyline(seg, Color(LY_PETAL_SH, 0.9), maxf(1.0, ol * 0.5), true)
+
+
+## Heavy-lidded eye (old, patient) behind a brass monocle with a chain.
+func _draw_lycoris_eye(hc: Vector2, er: float, ol: float, mask: PackedVector2Array) -> void:
+	var eye := _circle(hc, er, 32)
+	_shape(eye, LY_EYE, Color(LY_EYE).darkened(0.25), ol, er * 0.12, mask)
+	if state == "sleep":
+		_line_clipped(hc + Vector2(-er * 0.65, er * 0.1), hc + Vector2(er * 0.65, er * 0.1), INK, ol * 1.2, mask)
+	elif state == "happy":
+		var pts := PackedVector2Array()
+		for j in 13:
+			var t := PI + PI * j / 12.0
+			pts.append(hc + Vector2(cos(t) * er * 0.6, sin(t) * er * 0.5 + er * 0.25))
+		for seg in Geometry2D.intersect_polyline_with_polygon(pts, mask):
+			draw_polyline(seg, INK, ol * 1.3, true)
+	else:
+		var look := Vector2(0.25, -0.25) if state == "thinking" else Vector2(0.0, 0.08)
+		var ic := hc + look * er
+		_fill_clipped(_circle(ic, er * 0.55, 24), LY_PETAL_SH, mask)
+		_fill_clipped(_circle(ic, er * 0.26, 16), EYE_PUPIL, mask)
+		_fill_clipped(_circle(ic + Vector2(-er * 0.2, -er * 0.2), er * 0.11, 10), Color(1, 1, 1, 0.85), mask)
+		# heavy lid: the top ~40 % of the eye covered
+		var cut := -er * 0.2
+		var lid := PackedVector2Array([hc + Vector2(-er - 2, -er - 2), hc + Vector2(er + 2, -er - 2), hc + Vector2(er + 2, cut), hc + Vector2(-er - 2, cut)])
+		for m in Geometry2D.intersect_polygons(_circle(hc, er + ol * 0.3, 32), lid):
+			_fill_clipped(m, LY_PETAL_SH, mask)
+		var half := sqrt(maxf(er * er - cut * cut, 0.0))
+		_line_clipped(hc + Vector2(-half, cut), hc + Vector2(half, cut), INK, ol, mask)
+		_outline_clipped(eye, INK, ol, mask)
+	# monocle (right eye side) + chain
+	var mc := hc + Vector2(er * 0.15, er * 0.05)
+	var ring := _circle(mc, er * 1.22, 36)
+	var closed := ring.duplicate()
+	closed.append(ring[0])
+	for seg in Geometry2D.intersect_polyline_with_polygon(closed, mask):
+		draw_polyline(seg, INK, ol * 1.8, true)
+		draw_polyline(seg, LY_MONOCLE, ol * 0.9, true)
+	var chain := PackedVector2Array()
+	var c0 := mc + Vector2(er * 1.1, er * 0.5)
+	for j in 9:
+		var t := j / 8.0
+		chain.append(c0 + Vector2(er * 0.9 * t, er * 3.2 * t * t + er * 0.6 * t))
+	for seg in Geometry2D.intersect_polyline_with_polygon(chain, mask):
+		draw_polyline(seg, LY_MONOCLE, maxf(1.0, ol * 0.6), true)
 
 
 # ---- the procedural IRIS mascot

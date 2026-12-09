@@ -41,6 +41,13 @@ extends Control
 ## thought, dim). Idle quips only in the live view. A live thought that
 ## arrives meanwhile waits; the zone says so and a click returns to it
 ## (return_live_requested).
+## Interjections (the hint agent): interject(id, lines) shows another AI's
+## lines ON TOP of whatever the zone shows (live or past): the same portrait
+## slot takes the agent's look, the border / name plate its colour; one line
+## at a time with ▼, click / Space / Enter for the next; after the last line
+## the zone reverts to exactly what it showed before (IRIS's waiting line keeps
+## waiting). The script is NOT paused by an interjection. The 「提示」 button
+## (hint_button, right of 「紀錄 H」) asks main.gd for one (hint_requested).
 ## History: click the portrait, the 「紀錄 H」 button, or press H. All thoughts
 ## of this run, grouped by session. Lines are markable like messages.
 ## Mood: `do iris_mood("uneasy")` tints the zone + frame (MOODS) and sets the
@@ -54,6 +61,10 @@ signal reveal_done
 signal advanced
 ## Viewing a past session while a live line waits: the player clicked to go back.
 signal return_live_requested
+## The 「提示」 button was pressed (main.gd decides what the agent says).
+signal hint_requested
+## The last line of an interjection was dismissed; the zone is back to IRIS.
+signal interjection_done
 
 ## Zone height = window height x ZONE_RATIO (narrow: ZONE_RATIO_NARROW), clamped
 ## to [ZONE_MIN_H, ZONE_MAX_H]; the portrait is PORTRAIT_RATIO x that, at most
@@ -189,7 +200,19 @@ var _view_key := -1                # -1 = the live session is viewed; else a pas
 var _past := {}                    # past view: {kind: review|last|standby, lines: [{text, spans}], i, last: entry}
 var _past_box: VBoxContainer
 var _past_labels: Array = []
+var _body := Rect2()               # the text body under the name plate (place())
 var _notice: Label                 # "live thought waiting" (past view)
+## Interjection (hint agent): pending lines [{text, spans}], current index, who.
+var _inter: Array = []
+var _inter_i := 0
+var _inter_by := ""
+var _inter_meta := {}              # {session, stamp, when, head}
+var _inter_box: VBoxContainer
+var _inter_label: RichTextLabel
+var _inter_tween: Tween
+var _inter_revealing := false
+## The persistent hint button (state set by main.gd: set_hint_state()).
+var hint_button: Button
 
 
 func _init() -> void:
@@ -283,6 +306,13 @@ func _build() -> void:
 	_history_btn.focus_mode = Control.FOCUS_NONE
 	_history_btn.pressed.connect(toggle_history)
 	_head.add_child(_history_btn)
+	hint_button = Button.new()
+	hint_button.name = "HintButton"
+	hint_button.focus_mode = Control.FOCUS_NONE
+	hint_button.theme_type_variation = UITheme.V_LINK
+	hint_button.pressed.connect(func(): hint_requested.emit())
+	_head.add_child(hint_button)
+	set_hint_state(tr("UI_HINT_BTN_NONE"), false, tr("UI_HINT_TIP_NONE"), Color("d8434e"))
 
 	bubble = ScrollContainer.new()
 	bubble.name = "Lines"
@@ -312,6 +342,13 @@ func _build() -> void:
 	_past_box.add_theme_constant_override("separation", 4)
 	_past_box.clip_contents = true
 	add_child(_past_box)
+
+	_inter_box = VBoxContainer.new()
+	_inter_box.name = "Interjection"
+	_inter_box.visible = false
+	_inter_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_inter_box.clip_contents = true
+	add_child(_inter_box)
 
 	_more = Label.new()
 	_more.name = "More"
@@ -404,6 +441,7 @@ func add_speaker(id: String, def: Dictionary) -> void:
 		"color": def.get("color", UITheme.PERM),
 		"shape": String(def.get("shape", "diamond")),
 		"image": img,
+		"art": String(def.get("art", "")),   # folder of <state>.png (IrisPortrait.art_folder)
 		"sound": String(def.get("sound", "think")),
 	}
 	if speaker == id:
@@ -442,14 +480,17 @@ func _apply_mood() -> void:
 		_show_idle(false)
 
 
-## Who the zone shows: the live speaker, but always IRIS while a past session is viewed.
+## Who the zone shows: an interjecting agent; else the live speaker, but
+## always IRIS while a past session is viewed.
 func _shown_speaker() -> String:
+	if is_interjecting():
+		return _inter_by
 	return IRIS if _view_key >= 0 else speaker
 
 
 ## The colour actually drawn (standby greys IRIS out).
 func _display_color() -> Color:
-	if is_standby():
+	if is_standby() and not is_interjecting():
 		return STANDBY_COLOR
 	return color()
 
@@ -463,6 +504,7 @@ func _apply_speaker() -> void:
 	var c := _display_color()
 	portrait.shape = String(sp.shape)
 	portrait.image = sp.get("image", null)
+	portrait.art_folder = String(sp.get("art", ""))
 	portrait.color = c
 	portrait.tooltip_text = tr("UI_THOUGHTS_TIP") if who == IRIS else String(sp.name)
 	var ps := StyleBoxFlat.new()
@@ -475,7 +517,11 @@ func _apply_speaker() -> void:
 	ps.content_margin_bottom = 2
 	_plate.add_theme_stylebox_override("panel", ps)
 	var head := String(sp.head)
-	if _view_key >= 0:
+	if is_interjecting():
+		head = String(_inter_meta.get("head", head))
+		if _narrow and _inter_meta.has("head_short"):
+			head = String(_inter_meta.head_short)   # narrow: the head row must fit 紀錄 + 提示
+	elif _view_key >= 0:
 		head = tr("UI_THOUGHT_HEAD_STANDBY") if is_standby() else (tr("UI_THOUGHT_HEAD_REVIEW") if _past.get("kind", "") == "review" else head)
 	_bubble_head.text = head
 	_bubble_head.add_theme_color_override("font_color", c)
@@ -497,7 +543,10 @@ func _update_face() -> void:
 	if portrait == null:
 		return
 	var st: String = MOOD_FACE.get(mood, "neutral")
-	portrait.self_modulate = STANDBY_DIM if is_standby() else Color.WHITE
+	portrait.self_modulate = STANDBY_DIM if is_standby() and not is_interjecting() else Color.WHITE
+	if is_interjecting():
+		portrait.state = "thinking" if _inter_revealing else "neutral"
+		return
 	if is_standby():
 		st = "sleep"
 	elif _view_key >= 0:
@@ -518,7 +567,9 @@ func _update_face() -> void:
 ## history panel, and rebuilds the zone outline.
 func place(g: Dictionary, narrow: bool) -> void:
 	_geo = g
-	_narrow = narrow
+	if narrow != _narrow:
+		_narrow = narrow
+		_apply_speaker.call_deferred()
 	var pr: Rect2 = g.portrait
 	portrait.position = pr.position
 	portrait.size = pr.size
@@ -535,6 +586,9 @@ func place(g: Dictionary, narrow: bool) -> void:
 	_idle_label.size = body.size
 	_past_box.position = body.position
 	_past_box.size = body.size
+	_body = body
+	_inter_box.position = body.position
+	_inter_box.size = body.size
 	_more.size = _more.get_combined_minimum_size()
 	_more.position = (body.end - _more.size - Vector2(2, 0)).round()
 	var zt: float = g.zone_top
@@ -706,7 +760,7 @@ func clear_bubble() -> void:
 	_token += 1
 	skip_reveal()
 	_release_wait()
-	_leave_past()
+	_leave_past()   # (an interjection, if any, stays on top)
 	_clear_lines()
 	_current = false
 	bubble.visible = false
@@ -736,8 +790,8 @@ func _show_bubble(burst: bool) -> void:
 	if _idle_tween:
 		_idle_tween.kill()
 	_idle_label.visible = false
-	if _view_key >= 0:
-		# a past session is on screen: the live line waits there (notice), silently
+	if _view_key >= 0 or is_interjecting():
+		# a past session / an interjection is on screen: the live line waits behind it, silently
 		bubble.visible = false
 		bubble.modulate.a = 1.0
 		_update_more()
@@ -794,6 +848,8 @@ func _fit_lines() -> void:
 func _reveal(lbl: RichTextLabel) -> void:
 	var n := String(lbl.get_meta("plain", "")).length()
 	var d := 0.0 if Motion.instant() else n / THOUGHT_CPS
+	if _view_key >= 0 or is_interjecting():
+		d = 0.0   # hidden behind a past view / an interjection: no reveal to wait for
 	if d <= 0.0 or n == 0:
 		lbl.visible_ratio = 1.0
 		_update_face()
@@ -852,6 +908,8 @@ func is_waiting() -> bool:
 ## Something a click / Space / Enter would act on (finish a reveal or advance;
 ## past view: the next review line, or back to the live session).
 func can_advance() -> bool:
+	if is_interjecting():
+		return true
 	if _view_key >= 0:
 		return _past_more() or _waiting or _revealing
 	return _revealing or _waiting
@@ -860,6 +918,9 @@ func can_advance() -> bool:
 ## The player's "next": finishes a revealing line first, else advances past the
 ## waiting line. Returns true if it did something.
 func advance() -> bool:
+	if is_interjecting():
+		_advance_interjection()
+		return true
 	if _view_key >= 0:
 		if _past_more():
 			_past.i += 1
@@ -896,12 +957,14 @@ func _update_more() -> void:
 	if _more == null:
 		return
 	var on := (_waiting and not _revealing) if _view_key < 0 else _past_more()
+	if is_interjecting():
+		on = not _inter_revealing
 	if on != _more.visible:
 		_more.visible = on
 		_more_t = 0.0
 		_more.modulate.a = 1.0
 	_more.add_theme_color_override("font_color", _display_color())
-	_notice.visible = _view_key >= 0 and (_waiting or _revealing)
+	_notice.visible = _view_key >= 0 and (_waiting or _revealing) and not is_interjecting()
 
 
 ## Zone background / bubble: press finishes a reveal; a click (press + release
@@ -910,9 +973,10 @@ func _on_zone_input(ev: InputEvent) -> void:
 	if not (ev is InputEventMouseButton) or ev.button_index != MOUSE_BUTTON_LEFT:
 		return
 	if ev.pressed:
-		_press = {"pos": _mouse(ev), "skipped": _revealing}
-		if _revealing:
-			skip_reveal()
+		var rev := _inter_revealing if is_interjecting() else _revealing
+		_press = {"pos": _mouse(ev), "skipped": rev}
+		if rev:
+			advance()
 	else:
 		if not _press.is_empty() and not _press.skipped and _mouse(ev).distance_to(_press.pos) <= CLICK_SLOP:
 			advance()
@@ -997,13 +1061,24 @@ func view_live() -> void:
 	if _view_key < 0:
 		return
 	_leave_past()
+	_show_base()
+	_apply_speaker()
+
+
+## The zone's own content (live line / idle, or the past view), unless an
+## interjection is on top.
+func _show_base() -> void:
+	if is_interjecting():
+		return
+	if _view_key >= 0:
+		_past_box.visible = true
+		return
 	if _current:
 		bubble.visible = true
 		bubble.modulate.a = 1.0
 		_fit_lines.call_deferred()
 	else:
 		_show_idle(false)
-	_apply_speaker()
 
 
 ## Another (past) session is on screen. review: authored review lines that
@@ -1027,7 +1102,7 @@ func view_past(key: int, review: Array = [], ended := true) -> void:
 	_idle_label.visible = false
 	if _idle_tween:
 		_idle_tween.kill()
-	_past_box.visible = true
+	_past_box.visible = not is_interjecting()
 	_build_past()
 	_apply_speaker()
 
@@ -1084,6 +1159,25 @@ func _clear_past() -> void:
 		c.queue_free()
 
 
+## Standby: the dim "last thought" line is shortened (…) until the past view
+## fits the text area — never a line cut in half (narrow windows).
+func _fit_past(l: RichTextLabel) -> void:
+	if not is_inside_tree():
+		return
+	await get_tree().process_frame
+	var plain := String(l.get_meta("plain", "")) if is_instance_valid(l) else ""
+	var n := plain.length()
+	for i in 12:
+		if not is_instance_valid(l) or not _past_box.visible:
+			return
+		if _past_box.get_combined_minimum_size().y <= _body.size.y + 0.5 or n <= 4:
+			return
+		n = int(n * 0.8)
+		l.text = plain.substr(0, n).replace("[", "[lb]") + "…"
+		l.set_meta("plain", plain.substr(0, n) + "…")
+		await get_tree().process_frame
+
+
 func _build_past() -> void:
 	_clear_past()
 	var kind := String(_past.kind)
@@ -1109,6 +1203,7 @@ func _build_past() -> void:
 			row.add_child(l)
 			_past_labels.append(l)
 			_past_box.add_child(row)
+			_fit_past.call_deferred(l)
 	else:
 		var e: Dictionary = _past.lines[int(_past.i)]
 		var row := HBoxContainer.new()
@@ -1130,6 +1225,182 @@ func _build_past() -> void:
 	_update_more()
 
 
+# ---------------------------------------------------------------- interjections (hint agent)
+
+## Another AI speaks in the zone: lines ([String] or [{text, spans}]) one at a
+## time, on top of what the zone shows; by = an add_speaker() id. meta:
+## {session, stamp, when, head (name plate text)}. The lines go into the
+## history (speaker = by). Replaces an interjection already running.
+func interject(by: String, lines: Array, meta := {}) -> void:
+	if not speakers.has(by) or lines.is_empty():
+		push_warning("ThoughtBox: cannot interject as '%s'" % by)
+		return
+	_inter = lines.map(func(l): return l if l is Dictionary else {"text": String(l), "spans": []})
+	_inter_i = 0
+	_inter_by = by
+	_inter_meta = meta.duplicate()
+	if not _inter_meta.has("head"):
+		_inter_meta["head"] = String(speakers[by].head)
+	if _idle_tween:
+		_idle_tween.kill()
+	bubble.visible = false
+	_idle_label.visible = false
+	_past_box.visible = false
+	_inter_box.visible = true
+	_apply_speaker()
+	var sfx := get_node_or_null("/root/Sfx")
+	if sfx != null and not Motion.fast:
+		sfx._play(String(speakers[by].get("sound", "think")))
+	if Motion.t(0.22) > 0.0:
+		var pt := portrait
+		var tw := create_tween()
+		tw.tween_method(func(v: float): pt.pulse = v, 0.0, 1.0, Motion.t(0.55))
+		tw.tween_callback(func(): pt.pulse = 0.0)
+	_show_inter_line()
+
+
+func is_interjecting() -> bool:
+	return not _inter.is_empty()
+
+
+## Lines of the running interjection's current line (tests).
+func interjection_text() -> String:
+	return String(_inter[_inter_i].text) if is_interjecting() else ""
+
+
+func interjection_left() -> int:
+	return _inter.size() - _inter_i - 1 if is_interjecting() else 0
+
+
+func _show_inter_line() -> void:
+	_clear_inter_box()
+	var e: Dictionary = _inter[_inter_i]
+	var sp: Dictionary = speakers[_inter_by]
+	entries.append({"text": e.text, "spans": e.get("spans", []), "who": sp.name, "when": _inter_meta.get("when", ""),
+		"session": _inter_meta.get("session", ""), "stamp": _inter_meta.get("stamp", ""), "speaker": _inter_by, "key": live_key})
+	_refresh_count()
+	if history.visible:
+		_rebuild_history()
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var pre := Label.new()
+	pre.theme_type_variation = UITheme.V_THOUGHT_PREFIX
+	pre.text = "›"
+	pre.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	pre.add_theme_color_override("font_color", color(_inter_by))
+	row.add_child(pre)
+	var lbl: RichTextLabel
+	if make_label.is_valid():
+		lbl = make_label.call({"text": e.text, "spans": e.get("spans", [])}, {"kind": "think", "who": sp.name, "when": _inter_meta.get("when", "")})
+	else:
+		lbl = RichTextLabel.new()
+		lbl.fit_content = true
+		lbl.text = e.text
+		lbl.set_meta("plain", e.text)
+	lbl.theme_type_variation = UITheme.V_THOUGHT
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
+	lbl.gui_input.connect(_on_label_input.bind(lbl))
+	row.add_child(lbl)
+	_inter_box.add_child(row)
+	_inter_label = lbl
+	var n := String(e.text).length()
+	var d := 0.0 if Motion.instant() else n / THOUGHT_CPS
+	if d > 0.0 and n > 0:
+		_inter_revealing = true
+		lbl.visible_ratio = 0.0
+		_inter_tween = create_tween()
+		_inter_tween.tween_property(lbl, "visible_ratio", 1.0, d)
+		_inter_tween.finished.connect(_end_inter_reveal)
+	else:
+		_inter_revealing = false
+		lbl.visible_ratio = 1.0
+	_update_face()
+	_update_more()
+
+
+func _end_inter_reveal() -> void:
+	if not _inter_revealing:
+		return
+	_inter_revealing = false
+	if _inter_tween:
+		_inter_tween.kill()
+	if is_instance_valid(_inter_label):
+		_inter_label.visible_ratio = 1.0
+	_update_face()
+	_update_more()
+
+
+## Click / Space / Enter during an interjection: finish the line, else the
+## next line, else end it (back to IRIS).
+func _advance_interjection() -> void:
+	if _inter_revealing:
+		_end_inter_reveal()
+		return
+	if _inter_i < _inter.size() - 1:
+		_inter_i += 1
+		_show_inter_line()
+		return
+	end_interjection()
+
+
+## Ends the interjection at once; the zone shows IRIS again (same state as before).
+func end_interjection() -> void:
+	if not is_interjecting():
+		return
+	_inter_revealing = false
+	if _inter_tween:
+		_inter_tween.kill()
+	_inter.clear()
+	_inter_i = 0
+	_inter_by = ""
+	_clear_inter_box()
+	_inter_box.visible = false
+	_show_base()
+	_apply_speaker()
+	interjection_done.emit()
+
+
+func _clear_inter_box() -> void:
+	if _inter_label != null and is_instance_valid(_inter_label) and drop_label.is_valid():
+		drop_label.call(_inter_label)
+	_inter_label = null
+	if _inter_box == null:
+		return
+	for c in _inter_box.get_children():
+		_inter_box.remove_child(c)
+		c.queue_free()
+
+
+## The hint button: label (e.g. 「提示 · 10」), enabled, tooltip (the reason
+## when disabled), accent colour.
+func set_hint_state(text: String, enabled: bool, tip: String, accent: Color) -> void:
+	if hint_button == null:
+		return
+	hint_button.text = text
+	hint_button.disabled = not enabled
+	hint_button.tooltip_text = tip
+	var c := accent if enabled else UITheme.TEXT_DIM
+	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		hint_button.add_theme_color_override(st, c.lightened(0.25) if st == "font_hover_color" else c)
+	hint_button.add_theme_color_override("font_disabled_color", Color(UITheme.TEXT_DIM, 0.7))
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(accent, 0.12 if enabled else 0.0)
+	sb.border_color = Color(accent, 0.75) if enabled else Color(UITheme.TEXT_DIM, 0.35)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(3)
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	sb.content_margin_top = 1
+	sb.content_margin_bottom = 2
+	var hv := sb.duplicate() as StyleBoxFlat
+	hv.bg_color = Color(accent, 0.22)
+	for st2 in ["normal", "focus", "disabled"]:
+		hint_button.add_theme_stylebox_override(st2, sb)
+	hint_button.add_theme_stylebox_override("hover", hv)
+	hint_button.add_theme_stylebox_override("pressed", hv)
+
+
 func _next_idle() -> void:
 	_idle_line = idle.pick(chapter, mood) if idle != null else {}
 	_show_idle(true)
@@ -1144,7 +1415,7 @@ func _show_idle(fade: bool) -> void:
 		_idle_line = idle.pick(chapter, mood)
 	_idle_label.text = QUIET_TEXT if quiet else String(_idle_line.get("text", ""))
 	_update_face()
-	if _current or _view_key >= 0:
+	if _current or _view_key >= 0 or is_interjecting():
 		_idle_label.visible = false
 		return
 	_idle_label.visible = true

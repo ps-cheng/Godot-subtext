@@ -14,7 +14,11 @@ var defs := {
 	"files": {},       # id -> {id, title, perm, path} (type is declared inside the file)
 	"hotspots": [],    # [{clue, anchors: Array, cond, line}] — capture targets (see CaptureRules)
 	"reviews": [],     # [{char, nth (0 = every session), text, spans, cond, line}] — IRIS zone, ended session viewed
+	"hints": [],       # [{id, cond, tiers: [[line, …], …] (1–3 tiers), line}] — the hint agent (HintAgent), file order = priority
 }
+
+## Most tiers a @hint may have (nudge → direction → answer). Costs: GameState.HINT_COSTS.
+const HINT_MAX_TIERS := 3
 
 ## Card kinds a clue may declare with `kind=` (board/board_cards.gd KINDS minus "hypothesis").
 const CLUE_KINDS := ["text", "image", "file"]
@@ -324,6 +328,29 @@ func _parse_def(ln: Dictionary) -> void:
 				nth = int(n_txt)
 			var rich := parse_rich(String(cols[1]))
 			defs.reviews.append({"char": who, "nth": nth, "text": rich.text, "spans": rich.spans, "cond": _col(cols, 2, ""), "line": ln.line})
+		"hint":
+			# @hint id | 條件（空白＝隨時）| 第 1 層 | 第 2 層 | 第 3 層      （\n＝換一句）
+			if cols.size() < 3 or String(cols[0]) == "" or String(cols[2]) == "":
+				_err(ln, "@hint 格式：@hint id | 條件 | 第 1 層 | 第 2 層 | 第 3 層")
+				return
+			if cols.size() > 2 + HINT_MAX_TIERS:
+				_err(ln, "@hint %s：最多 %d 層" % [cols[0], HINT_MAX_TIERS])
+				return
+			for h in defs.hints:
+				if h.id == cols[0]:
+					_err(ln, "@hint %s：id 重複" % cols[0])
+					return
+			var tiers: Array = []
+			for k in range(2, cols.size()):
+				if String(cols[k]) == "":
+					_err(ln, "@hint %s：第 %d 層是空的" % [cols[0], k - 1])
+					return
+				var lines: Array = []
+				for tl in parse_rich(String(cols[k])).text.split("\n", false):
+					if String(tl).strip_edges() != "":
+						lines.append(String(tl).strip_edges())
+				tiers.append(lines)
+			defs.hints.append({"id": cols[0], "cond": String(cols[1]), "tiers": tiers, "line": ln.line})
 		"hypothesis":
 			var head: String = cols[0]
 			var eq := head.find("=")

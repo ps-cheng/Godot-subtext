@@ -319,7 +319,7 @@ IRIS 區永遠顯示**目前在看的那個工作階段**：
 | `happy` | 閒置台詞標了 `[face=happy]` | 花瓣張大、眼睛笑成 ∩、腮紅 |
 | `uneasy` | `do iris_mood("uneasy")` | 花瓣半閉、眼皮蓋住上半、瞳孔縮小往旁邊看 |
 | `glitch` | `do iris_mood("alert")` | 整張圖分成幾條橫帶左右錯開、彩色雜訊條、眼睛打叉 |
-| `sleep` | 看已結束、沒有回顧的工作階段（待機中） | 花瓣下垂、閉眼、旁邊一個小「z」；整張圖變暗（靜態） |
+| `sleep` | 看已結束、沒有回顧的工作階段（待機中） | 花瓣下垂、閉眼、旁邊一個小「z」；整張圖變暗（靜態）。目前沒有 `sleep.png` 時用 `neutral.png`＋變暗 |
 
   `thought_box.face_override = "happy"` 可以強制指定（給之後的劇本／提示 agent 用，`""` 還原）。減少動態時不轉、不眨眼、雜訊不跳動。
 - **換成正式的圖**：把 PNG 放到 `assets/iris/<狀態>.png`（`neutral.png`、`thinking.png`、`happy.png`、`uneasy.png`、`glitch.png`、`sleep.png`），
@@ -334,12 +334,36 @@ IRIS 區永遠顯示**目前在看的那個工作階段**：
   顏色在 `ThoughtBox.MOODS`、表情在 `ThoughtBox.MOOD_FACE`；名稱清單在 `ChatRunner.IRIS_MOODS`（兩邊要一致）。
 - **思考紀錄**：點 IRIS 頭像、「紀錄 H」或按 **`H`**。列出這次遊玩的**所有**思考，依工作階段分組（`— 名字　時間`），每行前面是當時的 `HH:MM`。
   紀錄面板出現在頭像上方。點外面、`Esc`、「關閉」關掉；開推論板／檔案／結束畫面時會自動關閉。紀錄裡的文字也可以標記。
-- **換成另一個 AI（給之後的提示 agent 用）**：IRIS 區只有**一個頭像位置**。
-  先用 `thought_box.add_speaker("v1", {name, head, color, shape, image, sound})` 登記外觀，
-  再用 `thought_box.set_speaker("v1")` 把**同一個頭像**換成那個 AI 的樣子（`shape`：`hex`／`diamond` 幾何圖形，或 `image` 放一張圖，一樣裁成六角形），
+- **換成另一個 AI**：IRIS 區只有**一個頭像位置**。
+  先用 `thought_box.add_speaker("v1", {name, head, color, shape, image, art, sound})` 登記外觀，
+  再用 `thought_box.set_speaker("v1")` 把**同一個頭像**換成那個 AI 的樣子（`shape`：`hex`／`diamond` 幾何圖形、`lycoris`（提示 agent 的佔位圖），
+  或 `image` 放一張圖、`art` 指定一個放 `<表情>.png` 的資料夾，一樣裁成六角形），
   IRIS 區邊線、頭像框、名牌顏色與文字也一起換；`set_speaker("iris")` 換回 IRIS。
   `add_thought(…, by = "v1")` 會自動切換（換人時一定開新的一串）；開始新的工作階段（`clear_bubble()`）會自動換回 IRIS。
-  紀錄裡其他 AI 的行前面會有名字標籤。目前劇本語法沒有開放這個功能（提示 agent 尚未實作）。
+  紀錄裡其他 AI 的行前面會有名字標籤。劇本語法沒有開放這個功能；提示 agent 用的是下面的「插話」。
+- **插話（interjection）**：`thought_box.interject(id, 句子們, {head, …})`：另一個 AI 的話**蓋在 IRIS 區目前的內容上面**
+  （不管是進行中、過去的工作階段、待機中），一次一句、▼、點一下／`Space`／`Enter` 下一句；最後一句點掉之後**完全回到原本的樣子**
+  （IRIS 原本等著被點的那句還在等）。插話**不會**讓劇本停下來。插話的句子會寫進思考紀錄（名字標籤＝那個 AI）。
+
+### 提示 agent（LYCORIS）
+
+花 Token 請另一個 AI 給提示。規格見 `docs/機制構想.md`「提示 agent」；劇本語法 `@hint` 見 `docs/寫作指南.md`「提示（`@hint`）」。
+程式：`scripts/ui/hint_agent.gd`（`HintAgent`：選哪一個提示、外觀定義）、`main.gd` 的「hint agent」段（`hint_state()`、`request_hint()`）、
+`ThoughtBox.interject()`／`hint_button`、`GameState.buy_hint()`。
+
+- **按鈕**：IRIS 區名牌那一列的最右邊，「紀錄 H」旁：紅框小按鈕「**提示 · 10**」（下一層的花費）。滑鼠移上去看說明（第幾層、輕推／方向／答案、花費）。
+  **為什麼放這裡**：① 三種寬度都看得到（窄版的檢視面板是抽屜，放在那裡平常看不到）；② 按下去，回答就出現在**同一個地方**（頭像換人），因果最清楚；
+  ③ 和檢視面板的工具方塊（標記／擷取／推論板＝玩家自己查案的工具）分開，不會被當成工具、也不會順手誤按；④ IRIS 區是「AI 的地方」，在這裡叫另一個 AI 很合理。
+  紅色（LYCORIS 的顏色）也預告了按下去會出現誰。
+- **停用**（灰色，滑鼠移上去看原因）：目前沒有可以提示的地方（`提示 · —`）／Token 不足（「Token 不足：下一層提示需要 N」）／
+  LYCORIS 正在回覆／正在看過去的工作階段（「回到進行中的工作階段才能請求提示」）／章節結束畫面。
+- **三層**：同一個謎題每按一次往下一層：輕推一下（10）→ 指出方向（25）→ 直接答案（50）（`GameState.HINT_COSTS`）。
+  三層都買過之後，如果還有別的謎題可以提示就換那個；都沒有時按鈕變成「提示 · 重看」，免費重看最後一層。
+- **演出**：扣 Token（按鈕旁跳出「-N Token」）→ IRIS 區的頭像**同一個位置**換成 LYCORIS（`assets/agents/lycoris/<表情>.png`，沒有圖時用程式畫的彼岸花佔位圖），
+  邊線、頭像框、名牌變紅，名牌「LYCORIS · 支援助理　提示 1/3」（窄版「LYCORIS　1/3」），一句一句說（▼），點完換回 IRIS。不用「送審」包裝，直接給提示。
+- **紀錄**：每次付費的提示記在 `GameState.hint_log`（id、層、花費、工作階段、時間、剩餘 Token），`hint_tiers[id]`＝買到第幾層。
+  劇本條件可以用 `hint_tier("id")`、`hints_used()`（之後的劇情可以用，例如提示用太多的人會被 LYCORIS 記住）。
+- LYCORIS 的身分（v1 的殘留）**不能在遊戲裡揭露**；它的怪只在語氣：乾、正式、有點老派，叫 IRIS「v2」，偶爾冒出 3/5 的時間戳。提示內容永遠正確。
 
 ---
 
@@ -501,6 +525,11 @@ Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/thought
 # 思考屬於工作階段：@review 語法、跑完序章後看各個已結束的工作階段（待機中＋最後一句／回顧、條件、#N、一次一句）、閒置台詞只在進行中、
 #   看過去的工作階段時進行中出現新思考（提示＋點一下返回）（headless）
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/session_thoughts_test.gd
+# 提示 agent：@hint 語法、花費與紀錄、選哪一個提示（順序／重看／Token 不足）、met／current／hint_tier、按鈕狀態、第 1→2→3 層、
+#   同一個頭像位置換成 LYCORIS（圖檔／顏色／名牌）、一句一句點、換回 IRIS 時 IRIS 等著的那句還在（headless）
+Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/hint_test.gd
+# 2026-12 UX 修正截圖（會開視窗）：ux_thought_more（▼）、ux_popup_choice、ux_hint、ux_standby、ux_review（1280×720、520×760）、ux_hint_procedural
+Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot_uxfix.gd
 # 回饋提示：位置規則（上方→下方→兩側、限制在畫面內、避開、堆疊）、1280×720 與 520×760 實際操作：
 #   選項花費出現在點的選項上方且不蓋住任何選項、E 標記失敗出現在選取的文字旁、多個不重疊、1.5 秒後消失（headless）
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/popup_test.gd
@@ -511,7 +540,7 @@ Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot_capture
 # IRIS 區截圖（會開視窗）：1920×1080／1280×720／900×700／520×760 各有 iris_thought（思考＋選項）、iris_idle（閒置台詞）、
 #   iris_uneasy、iris_history、iris_capture；窄版另有 iris_drawer；1280×720 另有 iris_quiet、iris_alert（glitch）
 Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot_iris.gd
-# IRIS 頭像的 5 種表情（大／小）→ iris_portrait_states.png
+# 程式畫的頭像：IRIS 與 LYCORIS 各 6 種表情（大／小；不用 assets 的圖）→ iris_portrait_states.png
 Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot_portrait.gd
 # 狀態（presence）指令、陳立的狀態轉換、頭像與標題列不閃爍（90 個畫面不重畫）、IRIS 串流速度、音效檔取代（headless）
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/presence_test.gd
@@ -543,5 +572,7 @@ Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/board_screenshot.g
   在 IRIS 區拖曳選取文字的手感；窄版很長的一行思考（超過 IRIS 區高度時要用滾輪捲）。
 - **字級與檢視面板**：實際螢幕上 16px 內文／18px 思考的閱讀感；工具列圖示在 HiDPI 下是否清楚；
   檔案列 hover 的感覺；線索很多（> 10 條）時面板捲動是否順手；英文介面（標籤較長）時工具按鈕是否放得下。
+- **提示 agent**：按鈕在 IRIS 區右上角是否容易找到、紅色是否太搶眼；10／25／50 的價格；LYCORIS 的語氣；一句一句點的節奏。
+- **回饋提示**：1.5 秒是否太快；在選項上方跳出時會不會擋到正在看的對話。
 - **擷取**：真實滑鼠拖曳框選的手感、十字游標；右鍵誤觸扣分是否太嚴（例如在訊息泡泡上隨手右鍵）；快門閃光與 `capture` 音效的感覺；
   HiDPI（縮放 ≠ 1）時截圖範圍是否對準。

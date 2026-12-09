@@ -263,6 +263,27 @@ func presence_is(char_id: String, state: String) -> bool:
 	return String(gs.presence_of(char_id).state) == state
 
 
+## True once a session with this character has begun in this chapter.
+## For conditions, e.g. a @hint: met("xu")
+func met(char_id: String) -> bool:
+	return gs.sessions_met.has(char_id)
+
+
+## True while the running session is with this character (not ended yet).
+func current(char_id: String) -> bool:
+	return bool(gs.session_open) and String(gs.current_character.get("id", "")) == char_id
+
+
+## Hint agent: tiers of hint `id` the player bought (0..3).  [if hint_tier("seat") >= 3]
+func hint_tier(id: String) -> int:
+	return int(gs.hint_tiers.get(id, 0))
+
+
+## Hint agent: number of paid hint requests this chapter.
+func hints_used() -> int:
+	return gs.hint_log.size()
+
+
 ## Evaluates a condition like an option's [if …] (used for @hotspot conditions).
 ## Empty = true. Errors are reported like any script error and count as false.
 func eval_condition(cond: String) -> bool:

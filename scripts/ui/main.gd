@@ -578,6 +578,7 @@ func _on_session_ended() -> void:
 	_live["ended"] = true
 	_update_session_tooltip(_live)
 	_refresh_header()
+	_refresh_hint()
 	await _delay(1.2)
 	runner.advance()
 
@@ -605,6 +606,7 @@ func _on_presence_changed(char_id: String) -> void:
 			_update_session_tooltip(s)
 	if not _viewed.is_empty() and String(_viewed.char.id) == char_id:
 		_refresh_header()
+	_refresh_hint()   # hint conditions may test presence_is()
 
 
 ## Label under the name: custom status text, else a default for the state
@@ -645,9 +647,75 @@ func _view_session(entry: Dictionary) -> void:
 	else:
 		thought_box.view_past(int(entry.key), review_lines(entry), bool(entry.get("ended", false)))
 	_refresh_header()
+	_refresh_hint()
 	_scroll_to_bottom()
 	if switching:
 		_session_transition()
+
+
+# ---------------------------------------------------------------- hint agent (LYCORIS)
+# Button: ThoughtBox.hint_button (IRIS zone head row). Data: @hint lines
+# (HintAgent). Costs: GameState.HINT_COSTS. Shown with ThoughtBox.interject().
+
+## What the hint button would do now: HintAgent.next() + UI reasons
+## (reason: "none" | "tokens" | "busy" | "past" | "over").
+func hint_state() -> Dictionary:
+	var hints: Array = _data.get("defs", {}).get("hints", [])
+	var st := HintAgent.next(hints, func(c: String) -> bool: return runner.eval_condition(c), GameState)
+	if overlay.visible or _live.is_empty():
+		st.ok = false
+		st.reason = "over"
+	elif thought_box.is_interjecting():
+		st.ok = false
+		st.reason = "busy"
+	elif _viewed != _live:
+		st.ok = false
+		st.reason = "past"
+	return st
+
+
+func _refresh_hint() -> void:
+	if thought_box == null or not is_node_ready():
+		return
+	var st := hint_state()
+	var text := tr("UI_HINT_BTN_NONE")
+	var tip := tr("UI_HINT_TIP_NONE")
+	if st.id != "":
+		text = tr("UI_HINT_BTN_REPLAY") if st.replay else tr("UI_HINT_BTN") % int(st.cost)
+		tip = tr("UI_HINT_TIP_REPLAY") if st.replay else tr("UI_HINT_TIP") % [int(st.tier), int(st.tiers), tr("UI_HINT_TIER_%d" % clampi(int(st.tier), 1, 3)), int(st.cost)]
+	match String(st.reason):
+		"tokens":
+			tip = tr("UI_HINT_TIP_TOKENS") % int(st.cost)
+		"busy":
+			tip = tr("UI_HINT_TIP_BUSY")
+		"past":
+			tip = tr("UI_HINT_TIP_PAST")
+		"over":
+			text = tr("UI_HINT_BTN_NONE")
+	thought_box.set_hint_state(text, bool(st.ok), tip, HintAgent.COLOR)
+
+
+## The hint button: pays the next tier (GameState.buy_hint logs it), then
+## LYCORIS says it in the IRIS zone. Returns the state it acted on.
+func request_hint() -> Dictionary:
+	var st := hint_state()
+	if not st.ok:
+		_refresh_hint()
+		return st
+	var hints: Array = _data.get("defs", {}).get("hints", [])
+	var lines := HintAgent.lines_of(hints, String(st.id), int(st.tier))
+	var cost := GameState.buy_hint(String(st.id), int(st.tier), String(_live.get("clock", "")))
+	if cost > 0:
+		_toast("-%d Token" % cost, UITheme.TEXT, thought_box.hint_button)
+	thought_box.interject(HintAgent.SPEAKER, lines, {
+		"session": "%s　%s" % [_live.name, _live.clock],
+		"stamp": _stamp(_live),
+		"when": String(_live.get("clock", "")),
+		"head": tr("UI_HINT_HEAD_TIER") % [int(st.tier), int(st.tiers)],
+		"head_short": "LYCORIS　%d/%d" % [int(st.tier), int(st.tiers)],
+	})
+	_refresh_hint()
+	return st
 
 
 ## Authored @review lines that apply to a session entry (character + optional
@@ -1028,6 +1096,10 @@ func _build_thought_box() -> void:
 	thought_box.mood = GameState.iris_mood
 	thought_box.quiet = GameState.iris_quiet
 	thought_box.return_live_requested.connect(func(): _view_session(_live))
+	# the hint agent (LYCORIS) speaks in the same slot; its button sits in the zone's head row
+	thought_box.add_speaker(HintAgent.SPEAKER, HintAgent.speaker_def())
+	thought_box.hint_requested.connect(request_hint)
+	thought_box.interjection_done.connect(_refresh_hint)
 	thought_box.history_toggled.connect(func(open):
 		if open:
 			if board.is_open():
@@ -1526,6 +1598,7 @@ func _refresh_inspector() -> void:
 		hyp_list.add_child(InspectorRows.empty())
 	if board != null:
 		board.refresh()
+	_refresh_hint()
 
 	_clear(file_list)
 	var files := GameState.accessible_files()
@@ -1660,6 +1733,7 @@ func _show_overlay(title: String, text: String, is_failure: bool) -> void:
 	if thought_box != null:
 		thought_box.close_history()
 	overlay.visible = true
+	_refresh_hint()
 	_fade_in(overlay, 0.4)
 	if is_failure:
 		Sfx.error()

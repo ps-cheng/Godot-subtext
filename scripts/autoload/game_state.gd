@@ -15,6 +15,9 @@ const MARK_MISS_COST := 5
 const INFER_FAIL_COST := 10
 const FILE_OPEN_COST := 15
 const PRESENCE_STATES := ["online", "idle", "dnd", "offline"]
+## Hint agent (LYCORIS): Token cost of tier 1 / 2 / 3 of a puzzle's hint
+## (nudge → direction → answer). Re-reading a tier already bought is free.
+const HINT_COSTS := [10, 25, 50]
 
 var locale := DEFAULT_LOCALE
 var text_speed := 1.0  # multiplier for typing delays (smaller = faster)
@@ -34,6 +37,14 @@ var presence := {}
 var iris_mood := "calm"
 ## do iris_quiet(true): the IRIS zone shows no idle quips.
 var iris_quiet := false
+## Characters whose session has begun this chapter (in order) — met("id").
+var sessions_met: Array = []
+## A session is running (begin_session .. end_session) — current("id").
+var session_open := false
+## Hint agent: hint id -> tiers bought (0..3), and every paid request
+## [{id, tier, cost, session (char id), when (clock text), tokens (after)}].
+var hint_tiers := {}
+var hint_log: Array = []
 
 
 func _ready() -> void:
@@ -60,6 +71,10 @@ func reset(new_defs: Dictionary) -> void:
 	presence.clear()
 	iris_mood = "calm"
 	iris_quiet = false
+	sessions_met.clear()
+	session_open = false
+	hint_tiers.clear()
+	hint_log.clear()
 	for k in defs.get("vars", {}):
 		var e := Expression.new()
 		if e.parse(defs.vars[k]) == OK:
@@ -146,6 +161,8 @@ func begin_session(char_id: String, extra_opts: Dictionary = {}) -> void:
 	o.merge(extra_opts, true)
 	current_character["opts"] = o
 	session_perms = current_character.perms.duplicate()
+	sessions_met.append(String(char_id))
+	session_open = true
 	# default presence: @character / session option `presence=`, else online
 	var ps := String(o.get("presence", "online"))
 	presence[String(char_id)] = {
@@ -186,6 +203,7 @@ func set_presence_text(char_id: String, text: String) -> void:
 
 ## The session ended: unless the script set presence itself, the caller goes offline.
 func end_session_presence(char_id: String) -> void:
+	session_open = false
 	var p: Dictionary = presence.get(char_id, {})
 	if p.is_empty() or p.get("explicit", false):
 		return
@@ -214,6 +232,32 @@ func accessible_files() -> Array:
 		if f.perm == "" or has_perm(f.perm):
 			out.append(f)
 	return out
+
+
+## Cost of the next tier of a hint (tier: 1-based), 0 when already bought.
+func hint_cost(id: String, tier: int) -> int:
+	if tier <= int(hint_tiers.get(id, 0)):
+		return 0
+	return int(HINT_COSTS[clampi(tier - 1, 0, HINT_COSTS.size() - 1)])
+
+
+## Records a hint request: spends the cost of a tier not bought yet, logs it.
+## Returns the tokens spent.
+func buy_hint(id: String, tier: int, when := "") -> int:
+	var cost := hint_cost(id, tier)
+	if cost > 0:
+		hint_tiers[id] = maxi(int(hint_tiers.get(id, 0)), tier)
+		hint_log.append({"id": id, "tier": tier, "cost": cost, "session": String(current_character.get("id", "")), "when": when, "tokens": maxi(0, tokens() - cost)})
+		spend(cost)   # emits `changed`
+	return cost
+
+
+## Tokens spent on hints so far.
+func hint_spent() -> int:
+	var n := 0
+	for e in hint_log:
+		n += int(e.cost)
+	return n
 
 
 func mark_file_opened(id: String) -> bool:
