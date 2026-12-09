@@ -10,6 +10,10 @@ extends Node
 ## Density rule: nothing fires rapidly. Each sound has a minimum gap
 ## (MIN_GAP), so repeated calls inside that gap are dropped.
 ##
+## Layering (2026-12): UI clicks are barely there; board handling is short and
+## dry (card_drop, pin); only a formed inference gets the full, ringing sound
+## (success).
+##
 ## Buses (created at runtime): Master -> "SFX", "Ambient".
 ## M toggles mute (see Prefs.muted). Master volume: MASTER_DB.
 
@@ -27,15 +31,17 @@ const OVERRIDE_EXTS := ["wav", "ogg", "mp3"]
 
 ## Per-sound volume offset (dB, on top of the SFX bus).
 const VOLUME_DB := {
-	"notify": -2.0, "iris_reply": -6.0, "click": -8.0,
-	"error": -3.0, "clue": -3.0, "success": -3.0,
+	"notify": -2.0, "iris_reply": -6.0, "click": -15.0,
+	"error": -3.0, "clue": -3.0, "success": -1.0,
 	"think": -11.0, "capture": -5.0,
+	"card_drop": -7.0, "pin": -9.0,
 }
 ## Minimum seconds between two plays of the same sound.
 const MIN_GAP := {
 	"notify": 0.45, "iris_reply": 0.5, "click": 0.06,
 	"error": 0.4, "clue": 0.4, "success": 0.5,
 	"think": 1.5, "capture": 0.25,
+	"card_drop": 0.08, "pin": 0.06,
 }
 
 var _streams := {}
@@ -103,8 +109,19 @@ func capture() -> void:
 	_play("capture")
 
 
+## Any button: a tiny, very light tick (the quietest layer).
 func click() -> void:
 	_play("click")
+
+
+## Inference board: a card set down on the cork — short, dry paper thud.
+func card_drop() -> void:
+	_play("card_drop")
+
+
+## Inference board: a thread pinned between two cards — a short dry tick.
+func pin() -> void:
+	_play("pin")
 
 
 func error() -> void:
@@ -249,11 +266,16 @@ func _build_streams() -> void:
 	# IRIS reply: ~0.4 s of key taps, irregular rhythm, fading out
 	_streams["iris_reply"] = _make(_typing_burst(taps), RATE)
 	_streams["click"] = _make(_soft_click(), RATE)
+	# board handling: short and dry (no ring)
+	_streams["card_drop"] = _make(_card_drop(), RATE)
+	_streams["pin"] = _make(_pin_tick(), RATE)
 	# error: two low falling notes, rounded (low-passed, no buzz)
 	_streams["error"] = _make(_bells([[233.1, 0.0, 0.12], [174.6, 0.12, 0.18]], 0.46, 0.5, 1800.0, 0.0), RATE)
 	# clue / success: gentle rising chimes
 	_streams["clue"] = _make(_bells([[523.3, 0.0, 0.10], [784.0, 0.09, 0.20]], 0.50, 0.5, 4500.0), RATE)
-	_streams["success"] = _make(_bells([[523.3, 0.0, 0.12], [659.3, 0.09, 0.12], [784.0, 0.18, 0.26]], 0.70, 0.5, 4500.0), RATE)
+	# inference formed: the one FULL sound — a rising arpeggio that lands on a
+	# sustained chord with a soft tail
+	_streams["success"] = _make(_success(), RATE)
 	# IRIS thought: one high, glassy note with a slow attack, very quiet (cold, inward)
 	_streams["think"] = _make(_glass(1567.98, 0.42), RATE)
 	_streams["capture"] = _make(_shutter(), RATE)
@@ -334,18 +356,90 @@ func _typing_burst(taps: Array[PackedFloat32Array]) -> PackedFloat32Array:
 	return out
 
 
-## Short, round UI tap: a quick falling sine "blip", barely audible.
+## Short, round UI tap: a quick falling sine "blip", barely audible (very
+## light: the quietest, shortest layer).
 func _soft_click() -> PackedFloat32Array:
-	var n := int(0.03 * RATE)
+	var n := int(0.022 * RATE)
 	var out := PackedFloat32Array()
 	out.resize(n)
 	var ph := 0.0
 	for i in n:
 		var t := float(i) / RATE
-		var f := 520.0 + 380.0 * exp(-t / 0.006)
+		var f := 640.0 + 300.0 * exp(-t / 0.004)
 		ph += TAU * f / RATE
-		out[i] = sin(ph) * minf(1.0, t / 0.002) * exp(-t / 0.008) * 0.55
-	_fade_tail(out, 0.006)
+		out[i] = sin(ph) * minf(1.0, t / 0.002) * exp(-t / 0.005) * 0.4
+	_lowpass(out, 3000.0)
+	_fade_tail(out, 0.005)
+	return out
+
+
+## A paper card set down on cork: a dull low thump + a short brush of
+## low-passed noise. Dry (no ring), ~0.08 s.
+func _card_drop() -> PackedFloat32Array:
+	var n := int(0.08 * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 71
+	var noise := PackedFloat32Array()
+	noise.resize(n)
+	for i in n:
+		noise[i] = rng.randf_range(-1.0, 1.0)
+	_lowpass(noise, 1600.0)
+	_lowpass(noise, 1600.0)
+	for i in n:
+		var t := float(i) / RATE
+		var att := minf(1.0, t / 0.002)
+		out[i] = noise[i] * att * exp(-t / 0.012) * 1.1 + sin(TAU * 95.0 * t) * att * exp(-t / 0.018) * 0.7
+	_lowpass(out, 2200.0)
+	_fade_tail(out, 0.015)
+	return out
+
+
+## A push-pin pressed in: a tiny bright tick, then a softer second one. ~0.05 s.
+func _pin_tick() -> PackedFloat32Array:
+	var n := int(0.05 * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var parts := [[0.0, 1.0, 3800.0, 420.0, 13], [0.018, 0.45, 3000.0, 300.0, 29]]
+	for p in parts:
+		var tap := _key_tap(0.03, p[2], p[3], p[4])
+		var i0 := int(float(p[0]) * RATE)
+		for i in tap.size():
+			if i0 + i < n:
+				out[i0 + i] += tap[i] * float(p[1])
+	_fade_tail(out, 0.01)
+	return out
+
+
+## Inference formed (the full layer): C5-E5-G5-C6 arpeggio landing on a held
+## chord (sine + octave + fifth partials, slow decay) and a soft echo tail. ~1.3 s.
+func _success() -> PackedFloat32Array:
+	var length := 1.3
+	var out := _bells([[523.3, 0.0, 0.16], [659.3, 0.08, 0.18], [784.0, 0.16, 0.22], [1046.5, 0.24, 0.5]], length, 0.42, 5200.0, 0.08)
+	var n := out.size()
+	# the held chord under the last note
+	var i0 := int(0.24 * RATE)
+	for i in range(i0, n):
+		var t := float(i - i0) / RATE
+		var att := minf(1.0, t / 0.06)
+		var env := att * exp(-t / 0.42)
+		var s := sin(TAU * 261.6 * t) * 0.5 + sin(TAU * 392.0 * t) * 0.35 + sin(TAU * 523.3 * t) * 0.3 + sin(TAU * 659.3 * t) * 0.18
+		out[i] += s * env * 0.16
+	# a soft echo (two taps) for the tail
+	var echo := out.duplicate()
+	for d in [[0.11, 0.28], [0.23, 0.14]]:
+		var k := int(float(d[0]) * RATE)
+		for i in range(k, n):
+			out[i] += echo[i - k] * float(d[1])
+	_lowpass(out, 5000.0)
+	var peak := 0.0
+	for v in out:
+		peak = maxf(peak, absf(v))
+	if peak > 0.85:
+		for i in n:
+			out[i] *= 0.85 / peak
+	_fade_tail(out, 0.08)
 	return out
 
 
