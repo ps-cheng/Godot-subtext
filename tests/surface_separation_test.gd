@@ -59,6 +59,8 @@ func _run() -> void:
 			if b is ChoiceButton and not b.is_queued_for_deletion():
 				check(main.chat_panel.get_global_rect().encloses(b.get_global_rect()) and b.get_global_rect().encloses(b.cost_label.get_global_rect()), "%s draft + fixed cost column fit" % sz)
 		if narrow:
+			for session in main._sessions:
+				check(session.button.get_global_rect().encloses(session.avatar.get_global_rect()), "%s avatar-only rail doesn't clip portrait/presence" % sz)
 			main._set_drawer(true)
 			await _frames(3)
 			check(main.inspector.visible and main.inspector.get_rect().end.y <= main.thought_box._geo.zone_top + 1, "%s drawer ends above private reasoning" % sz)
@@ -69,7 +71,8 @@ func _run() -> void:
 		check(focus != null and focus.border_width_left >= 2 and not focus.draw_center, "%s has a visible focus ring independent of selection" % type_)
 	var cost_fg := theme_.get_color("font_color", UITheme.V_CHOICE_COST)
 	for bg: Color in [UITheme.RAISED, UITheme.RAISED_HI]:
-		check((_lum(cost_fg) + 0.05) / (_lum(bg) + 0.05) >= 4.5, "draft cost contrast >= 4.5:1 on idle and hover fills")
+		var ratio := (maxf(_lum(cost_fg), _lum(bg)) + 0.05) / (minf(_lum(cost_fg), _lum(bg)) + 0.05)
+		check(ratio >= 4.5, "draft cost contrast >= 4.5:1 on light/dark idle and hover fills")
 	check(UITheme.SESSION_RAIL != UITheme.INSPECTOR_RAIL and UITheme.HEADER != UITheme.INSPECTOR_RAIL and UITheme.TRAY != UITheme.SURFACE, "structural surfaces have distinct opaque value tokens")
 	print("RESULT: %s" % ("OK" if fails == 0 else "%d failures" % fails))
 	quit(0 if fails == 0 else 1)

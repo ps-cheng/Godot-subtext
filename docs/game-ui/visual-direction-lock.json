@@ -1,61 +1,108 @@
 {
   "schema_version": 1,
-  "project": "Subtext — 三套角色色盤",
+  "project": "Subtext — 花漾服務台 / new art-direction lock",
+  "task_classification": ["design", "implement", "polish", "in-engine-qa"],
+  "decision": {
+    "status": "locked-for-this-implementation; awaiting boss art approval",
+    "replaces": "0cc1a10 corporate / neon / archive; not a continuation of the cold-dark-terminal direction",
+    "proposal_record": "docs/game-ui/art-direction-proposals.md",
+    "chosen": "bloom",
+    "reason": "紫／黃／葉綠的大色域與卡通鳶尾頭像形成同一個產品世界；奶油閱讀面讓玩家長時間比對文字，琺瑯按鍵讓尚未送出的決定有遊戲重量。友善公司的表面與死者帳號的內容不協調，驚悚由敘事與表情帶出，而非全畫面壓黑。",
+    "iteration": [
+      "從世界觀、玩家動詞與三個參考案例重新立案，先實作三種表面 finish 並捕捉同一狀態的三案原型。",
+      "查看原型聯絡表與原尺寸後選花漾服務台；加深薰衣草／薄荷大面積色域，提高向日葵黃身份卡的彩度，同時加深次要文字、IRIS 與品牌墨以維持對比。",
+      "修正亮底 hover 漂白、工具提示、按下投影、停用花費與 LYCORIS 整區換色；新增提示／紀錄焦點環及 viewport resize 時清掉失效 popup 錨點。",
+      "修正聯絡表透明標題落成黑帶；補實際 hover / held press 斷言、抽屜、檔案、窄板子、uneasy 與真實 02:13 劇情截圖，重截查看。",
+      "窄欄的 desktop padding 會裁掉頭像與狀態點：僅把窄欄內距改成 7px，不改欄寬／頭像大小；0 數量與待機思考改用高對比次要墨，不用 alpha 淡出。待機名牌另測實際混色對比。"
+    ]
+  },
   "game_context": {
-    "genre": ["text-puzzle", "detective", "cold-thriller"],
-    "game_fantasy": "Be IRIS v2, reading employee chats and comparing evidence before spending scarce Tokens on a reply or inference.",
+    "genre": ["text-puzzle", "detective", "corporate-thriller"],
+    "game_fantasy": "扮演維序醫療的 IRIS v2，在友善的公司通訊產品裡比對曖昧員工對話，擷取線索、消耗 Token 作決定，再於軟木板上拼出公司與前代 AI 的秘密。",
     "camera": "fixed",
-    "primary_verbs": ["read", "select text", "mark", "capture", "compare", "infer", "choose reply", "review sessions"],
-    "platforms": ["desktop Windows; resizable window"],
+    "primary_verbs": ["read", "compare timestamps and sources", "select and mark text", "capture", "review sessions", "link evidence", "infer", "choose reply", "ask LYCORIS"],
+    "platforms": ["Windows desktop; resizable Godot window"],
     "input_methods": ["keyboard-mouse"]
   },
   "direction": {
-    "ui_metaphor": "An internal assistant's cold communications terminal above a private reasoning channel; a separate physical detective board.",
+    "ui_metaphor": "彩色琺瑯服務台：公開聊天是一張奶油色閱讀桌，左右是花色產品機殼，下方是只有玩家看得到的 AVG 內心舞台；實體軟木證據板刻意是另一種私下調查材質。",
     "material_language": {
-      "primary": "冷暗底的內部通訊設備、暖中性人類泡泡、IRIS 青色私密通道；企業品牌用亮珊瑚／薄荷，推理用琥珀紙色",
-      "secondary": "Existing colorful portrait art; cork, paper and red thread exclusively on the evidence board",
-      "surface_behavior": "Broad opaque value steps survive greyscale; dark structural gutters, restrained bright rim, small downward shadow only on raised controls and identity card."
+      "primary": "平塗琺瑯、帶墨邊的圓角身份卡與可壓下的草稿按鍵；大色域不是微小 accent",
+      "secondary": "既有多彩美式卡通角色 PNG；軟木、紙張、圖釘與紅線僅存在於證據板",
+      "surface_behavior": "亮底用深墨、深底用奶油字；opaque 閱讀與回覆底，低擴散短投影，只在 raised 身份卡與可按控制項使用。按下取消投影、壓入較深底色，不變更幾何與成本欄位置。"
     },
     "shape_language": {
-      "corners": "Square structural rails; small radii on identity card and draft buttons; existing chamfered hexagonal IRIS silhouette",
-      "edges": "One structural rim per surface, 6px column seams; inset section-header bands rather than boxes around every data row",
+      "corners": "bloom 12px 容器／14px 人類泡泡；泡泡起點小角。nightshift 直角容器／3px 泡泡；risograph 2px 方角。結構欄不改尺寸。",
+      "edges": "bloom 2px 草稿墨邊、身份卡 4px 品牌上緣與三圓珠；nightshift 細亮邊／四斜刻線；risograph 雙底線／等距尺標、無按鍵投影。",
       "silhouettes": "mixed",
-      "asymmetry": "restrained"
+      "asymmetry": "restrained; 保留 IRIS 六角框探出與左右訊息對齊"
     },
     "typography": {
-      "display_role": "Existing weighted/tracked Noto Sans TC narrative headings",
-      "body_role": "Noto Sans TC 16px; thought 16–18px",
-      "numeric_role": "JetBrains Mono for clocks, Token costs and system identity",
-      "localization_notes": "zh_TW primary; existing CJK fallback for mono; no text below 13 logical px; reflow instead of shrinking"
+      "display_role": "Noto Sans TC 700–800，敘事標題用既有 tracking；身份與疑問比 chrome 更重要",
+      "body_role": "Noto Sans TC 16px；思考 18/17/16px，隨寬度 reflow，不縮字",
+      "numeric_role": "JetBrains Mono：13px 時間／來源，14px 費用固定欄，20px Token 數字；IRIS 已送回覆沿用等寬",
+      "localization_notes": "繁中主要語言，mono fallback 到內建 Noto Sans TC；最小 13 logical px，長句以換行與捲動處理，維持 Ctrl +/-/0。"
     },
     "palette": {
-      "source": "scripts/ui/ui_theme.gd：PRIMITIVES → ROLES → build() 元件樣式；所有主題共用角色，不按員工分色",
-      "default": "corporate",
-      "switch": "F9 循環；Prefs.palette 存入 user://settings.cfg 的 ui/palette；無效值回到企業明亮",
-      "intent": "解除舊版不換色盤的限制。冷介面與歡樂企業品牌反差，不把整個畫面硬性一色一義；形狀、字體、位置及文字仍共同傳意。",
+      "source": "scripts/ui/ui_theme.gd: PRIMITIVES → ROLES → build()/FINISHES; SurfaceFinish only consumes semantic colors",
+      "default": "bloom",
+      "switch": "F9: bloom → nightshift → risograph; Prefs.palette persists in user://settings.cfg [ui] palette; retired ids fall back to bloom",
       "themes": {
-        "corporate": {"name": "企業明亮", "description": "推薦預設：清楚的藍灰設備＋亮珊瑚企業字標，保留冷驚悚與親切吉祥物的反差", "base": "#10151d", "iris": "#7cdeea", "brand": "#ffad82", "human_bubble": "#40332e", "iris_bubble": "#15343e", "investigation": "#f2d29b", "lycoris": "#ff7c94", "text": "#f5f0e7", "focus": "#d5baff", "selection": "#9ebeff", "success": "#99e0af", "warning": "#ffe078", "danger": "#ffa79f", "disabled": "#beb8b1"},
-        "neon": {"name": "霓虹夜班", "description": "紫靛設備＋薄荷企業色，IRIS 電青與玫瑰色 LYCORIS 在夜班環境更突出；不新增泛光", "base": "#10101e", "iris": "#69e7f2", "brand": "#8cf0c6", "human_bubble": "#403039", "iris_bubble": "#12323e", "investigation": "#ffd49c", "lycoris": "#ff819f", "text": "#f6efff", "focus": "#e0b5ff", "selection": "#a7afff", "success": "#b8ed8c", "warning": "#f9ed89", "danger": "#ffb49a", "disabled": "#beb2d0"},
-        "archive": {"name": "紙本檔案", "description": "冷墨綠設備配奶油紙字、暖砂泡泡、褪色桃色品牌；仍是暗介面而非全畫面棕紙", "base": "#111a1d", "iris": "#91d8dc", "brand": "#e9b597", "human_bubble": "#413c30", "iris_bubble": "#203b40", "investigation": "#e7ce99", "lycoris": "#ffa0b2", "text": "#f4efdf", "focus": "#c4c6ff", "selection": "#a7c9df", "success": "#b6d7a7", "warning": "#f5dda0", "danger": "#f3b5a8", "disabled": "#c1c3b3"}
+        "bloom": {
+          "name": "花漾服務台",
+          "concept": "推薦。明亮花色的琺瑯服務產品：紫左欄、薄荷右欄、黃身份卡、紫內心舞台；友善企業表面與不安內容形成反差。",
+          "color_areas": "SESSION_RAIL #bca0e9、INSPECTOR_RAIL #a7ddc8、HEADER #ffd266、REASONING #d1bcf6 皆為整塊填色；奶油聊天面保護閱讀。",
+          "base": "#fff7e6", "session_rail": "#bca0e9", "inspector_rail": "#a7ddc8", "header": "#ffd266", "reasoning": "#d1bcf6",
+          "text": "#2e253d", "secondary": "#483750", "stamp": "#3e2f48", "iris": "#46267b", "brand": "#712130",
+          "human_bubble": "#fffcf4", "iris_bubble": "#d9ede5", "investigation": "#154e46", "investigation_bg": "#cbe3cb",
+          "lycoris": "#942341", "lycoris_bg": "#ffd9dc", "focus": "#a11d75", "selection": "#2b5988", "success": "#205332", "warning": "#63460f", "danger": "#8c2436", "disabled": "#503d59",
+          "finish": "enamel; radius 12, bubble 14, edge 2, depth 3",
+          "references": ["animal-crossing-soft-ui", "persona-5-expressive-menu", "slay-the-spire-card-feedback"]
+        },
+        "nightshift": {
+          "name": "夜班遊樂場",
+          "concept": "葡萄紫與孔雀綠的夜班遊戲機，不是海軍藍終端；萊姆 IRIS、珊瑚公司墨與奶油字。",
+          "color_areas": "左側 #4d286a、右側 #1e484b、身份 #543b6c、整個底部 #492783；#241c38 葡萄近黑只留給閱讀桌。",
+          "base": "#241c38", "session_rail": "#4d286a", "inspector_rail": "#1e484b", "header": "#543b6c", "reasoning": "#492783",
+          "text": "#fff6e5", "secondary": "#d7cce9", "stamp": "#eadfcf", "iris": "#d7ff85", "brand": "#ffbe9f",
+          "human_bubble": "#533b50", "iris_bubble": "#21464a", "investigation": "#f7d37e", "investigation_bg": "#493c32",
+          "lycoris": "#ffabc5", "lycoris_bg": "#582944", "focus": "#f8bdff", "selection": "#9edfff", "success": "#a5e4b3", "warning": "#ffe18d", "danger": "#ffb8b4", "disabled": "#c6b8d3",
+          "finish": "arcade; radius 0, bubble 3, edge 1, depth 2",
+          "references": ["persona-5-expressive-menu", "slay-the-spire-card-feedback"]
+        },
+        "risograph": {
+          "name": "橘印調查局",
+          "concept": "暖橘印刷的調查刊物，象牙面、杏橘與芥末色域，墨綠 IRIS；靠線規與字級而非設備投影。",
+          "color_areas": "左側 #edbb82、右側 #f3d478、身份 #f2b69b、底部 #f6c58f；#fff1d8 象牙面與墨綠回覆分離。",
+          "base": "#fff1d8", "session_rail": "#edbb82", "inspector_rail": "#f3d478", "header": "#f2b69b", "reasoning": "#f6c58f",
+          "text": "#352921", "secondary": "#554437", "stamp": "#49382d", "iris": "#244f57", "brand": "#813429",
+          "human_bubble": "#fff9eb", "iris_bubble": "#d5e4d4", "investigation": "#225344", "investigation_bg": "#d3dfbc",
+          "lycoris": "#8c2440", "lycoris_bg": "#f8cebd", "focus": "#86245b", "selection": "#275c89", "success": "#2c5431", "warning": "#68430d", "danger": "#872832", "disabled": "#574536",
+          "finish": "print; radius 2, bubble 2, edge 1, depth 0",
+          "references": ["persona-5-expressive-menu", "slay-the-spire-card-feedback"]
+        }
       },
-      "boundaries": ["IRIS 青色用於標誌、回覆與思考；公司副標、檔案標頭及章節卡用 BRAND", "全員工共用一種暖中性泡泡，不能按人分配訊息色", "線索、推論、疑問與推論板外框用琥珀紙色；軟木、紙卡、紅線及角色插畫為固定材質／美術元件 token", "LYCORIS 紅僅用在它的發言與發言紀錄；常駐提示鈕用調查色", "狀態點原色與形狀不動；狀態文字用較亮的語意色，避免灰／紅字在新標題底上失去對比"],
-      "contrast": "正文與時間／來源至少 4.5:1；13px 下限不變。palette_test.gd 掃描全部角色與三套色盤的正文、控制項、線索標記、AI 名牌與狀態文字組合。"
+      "boundaries": ["同一員工泡泡樣式，不按人分色；IRIS 已送回覆靠右，選項是草稿＋成本欄", "LYCORIS 在同位置換頭像／名牌及整個區域底色；提示常駐按鈕仍是調查角色", "uneasy/alert 以 6% 心情色混入原舞台，名牌／表情與文字傳達狀態；無 audit/token glitch", "軟木、紙卡、紅線與人物 PNG 不重染，原 status dot 顏色與形狀不變"],
+      "contrast": "palette_test checks all 36 semantic tokens; actual light/dark reading surfaces, human/IRIS bodies, costs, hover/pressed, logo/subtitle, LYCORIS stage/nameplate, uneasy/alert. Body/stamp/secondary minima: bloom 4.82:1, nightshift 5.26:1, risograph 5.08:1."
     },
-    "icon_language": {"style": "outline", "stroke_or_weight": "Reuse existing procedural Glyph family and brand aperture", "perspective": "front-facing", "detail_level": "Existing 16px tool/file icons; no new icon assets"},
-    "motion_tone": {"navigation": "Existing restrained fades through Motion.t", "press": "Depth compression via removal of shadow; no layout shift", "panel": "Existing quick fades, instant with R", "reward": "Existing board lamp focus only on successful inference"},
-    "effects_budget": {"glow": "Existing IRIS frame and meaningful board focus only; no added glow", "blur": "QA diagnostic only, not a live UI effect", "particles": "none", "shake": "Existing failed board inference only"}
+    "icon_language": {"style": "outline", "stroke_or_weight": "既有 Glyph 家族與六片光圈標誌；幾何 trim 用同一組 token，不新增任意 Unicode 圖示", "perspective": "front-facing", "detail_level": "16px 工具／檔案圖示；窄欄保持標誌可讀"},
+    "motion_tone": {"navigation": "既有 Motion.t 的簡短淡入；新增漆面與印刷細節完全靜態", "press": "同一幀改底色／取消投影，固定四邊與內距，不發生版面跳動", "panel": "既有淡入，R 立即到位；resize 中斷的短 popup 直接收起，避免舊錨點越界", "reward": "僅推論成立保留檯燈聚焦與既有成功音"},
+    "effects_budget": {"glow": "既有肖像框／推論成功，無新 glow", "blur": "none", "particles": "none", "shake": "既有推論失敗；無新裝飾動畫或音效"}
   },
   "playfield": {
-    "critical_safe_zones": ["Transcript right edge / scrollbar", "All candidate reply text and fixed cost column", "Portrait pop-out art clearance"],
-    "persistent_hud_budget": "This game's playfield IS its text UI. Preserve three-column architecture; narrow inspector becomes a drawer. Do not add toolbar height to the transcript.",
-    "subtitle_zone": "Full-width bottom IRIS private reasoning zone, existing height ratios preserved",
+    "critical_safe_zones": ["文字與來源時間", "IRIS 右側捲軸通道", "所有草稿及成本欄", "六角框探出頭像的 art_top/art_right"],
+    "persistent_hud_budget": "文字本身是遊戲場景；三欄＋全寬底部 AVG 區保持，窄版右欄成抽屜；不添加儀表板功能或佔高工具列。",
+    "subtitle_zone": "Full-width IRIS private stage; existing geometry ratios retained",
     "touch_zones": []
   },
-  "accessibility": {"minimum_text_strategy": "13 logical px minimum; stamps use existing brighter STAMP token", "non_color_cues": true, "reduced_motion": true, "large_text": "supported via existing Ctrl +/-/0 scale and responsive layout", "contrast_modes": ["三套角色色盤共用 ≥4.5:1 正文／資料對比，保留位置、圖形及文字提示，不以顏色單獨傳意"]},
+  "accessibility": {"minimum_text_strategy": "13 logical px floor; body 16; measured body/meta contrast ≥4.5:1", "non_color_cues": true, "reduced_motion": true, "large_text": "existing Ctrl +/-/0 and responsive reflow", "contrast_modes": ["two light directions and one dark direction, same semantic roles and cost/status labels"]},
   "reference_patterns": [
-    {"case_id": "dead-space-diegetic-hud", "use": "Fictional instrument surfaces with stable spatial anchors and explicit overlay ownership; depth supporting tension without extra chrome", "reject": "Holograms, suit displays, camera/world-space UI, branded geometry"},
-    {"case_id": "slay-the-spire-card-feedback", "use": "Keep costs visible before commit; make unsent choices physically distinct from sent messages; preserve disabled feedback and stable geometry", "reject": "Card frames, hand curves, energy symbols, fantasy ornament and large hover lift"}
+    {"case_id": "persona-5-expressive-menu", "source_status": "seed-observation", "use": "讓選單表演產品／角色個性，以少量一致圖形規則、字級與廣域色塊建立階層；無動畫仍成立", "reject": "紅黑白 trade dress、斜切拼貼、原作字型、角色剪影與轉場"},
+    {"case_id": "animal-crossing-soft-ui", "source_status": "seed-observation", "use": "友善形狀與不嚇人的常規回饋，但費用、焦點與停用依然明確", "reject": "葉子／角色圖、原作配色、字體、庫存布局及音效；不把柔和當作低對比"},
+    {"case_id": "slay-the-spire-card-feedback", "source_status": "seed-observation", "use": "選擇提交前可比較費用；inspect/focus/pressed/selected/disabled 分開，固定幾何不遮鄰近成本", "reject": "卡框、能量符號、手牌曲線、大幅 hover 抬升、音效與玩法布局"}
   ],
-  "assumptions": ["Task class audit + polish; retain Godot Control/Theme architecture", "No generated/replaced art is needed or authorized; all existing assets retained", "Desktop keyboard/mouse is the current target; narrow viewport is responsive coverage, not a touch/gamepad shipping claim"],
-  "deliberate_exceptions": ["重做語意色盤；保留頭像插畫、狀態點、訊息左右對齊、軟木材質與 IRIS 區版面", "No audit/token glitch effects", "Existing focus/input debt outside this surface pass is reported, not a claim of production readiness"]
+  "surface_inventory": "docs/game-ui/ui-surface-inventory.json",
+  "evidence": {"contact_sheet": "tests/screenshots/artdir/contact_sheet.png", "individuals": "tests/screenshots/artdir/{bloom,nightshift,risograph}_{chat,board,inspector,lycoris,narrow_chat,drawer}.png", "recommended_states": "bloom_{focus,hover,pressed,disabled,feedback,file,uneasy,narrow_lycoris,narrow_board,wide,medium,0213,0213_narrow}.png", "qa_report": "docs/game-ui/ui-qa-report.md", "reproduce": "Godot --path . -s res://tests/screenshot_palettes.gd (non-headless)", "storage": "PNG/logs follow repository gitignore; capture code committed"},
+  "assumptions": ["Desktop keyboard/mouse is the current shipping target, not touch/gamepad", "No generated/replaced artwork: existing PNG portraits retained; all new trim is procedural geometry", "Reference cases are skill seed studies, not direct licensed game captures or source-verified studies", "Headless import before all tests; Godot 4.6.1 Compatibility renderer for visual captures"],
+  "deliberate_exceptions": ["既有 overlay focus transfer/trap/restore 與 Space/Enter hybrid thought ownership 仍待獨立輸入 pass；提示／紀錄已可取得可見焦點，不宣稱完整鍵盤認證", "不重寫劇本／不更動版面比例／不替換頭像與軟木材質", "本次是已驗證的美術方向 prototype，不宣稱全遊戲 production-ready 或玩家偏好研究結果"]
 }

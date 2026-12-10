@@ -141,6 +141,11 @@ func _run() -> void:
 		# -- they fade out
 		await create_timer(FeedbackPopups.LIFE + 0.4).timeout
 		check(main.popups.live().is_empty(), "%s: popups are gone after %.1f s" % [tag, FeedbackPopups.LIFE])
+		main._toast_at("resize interruption", UITheme.SUCCESS, Rect2(Vector2(size) - Vector2(20, 80), Vector2(2, 2)))
+		check(not main.popups.live().is_empty(), "%s: live feedback before resize" % tag)
+		root.size = Vector2i(700, 600) if size.x == 1280 else Vector2i(1280, 720)
+		await _frames(8)
+		check(main.popups.live().is_empty(), "%s: viewport resize dismisses stale anchors instead of clipping" % tag)
 		main.queue_free()
 		await _frames(3)
 

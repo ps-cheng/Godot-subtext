@@ -156,7 +156,8 @@ func _run() -> void:
 	var rail: Color = (main.sidebar.get_theme_stylebox("panel") as StyleBoxFlat).bg_color
 	var tray: Color = (main.get_theme_stylebox("panel", UITheme.V_CHOICE_TRAY) as StyleBoxFlat).bg_color
 	var btn_bg: Color = (sb_n as StyleBoxFlat).bg_color
-	check(_lum(surf) < _lum(rail) and _lum(rail) < _lum(btn_bg) and _lum(surf) < _lum(tray), "03: darkest reading surface < rails < things you operate; the tray is lit")
+	var layers_ok := (_lum(surf) > _lum(rail) and _lum(btn_bg) > _lum(tray)) if UITheme.is_light() else (_lum(surf) < _lum(rail) and _lum(rail) < _lum(btn_bg) and _lum(surf) < _lum(tray))
+	check(layers_ok and surf != tray and surf != rail, "03: light paper / dark stage preserve reading, rail and raised-draft hierarchy")
 	main._clear(box)
 	await _frames(3)
 	check(not main.choice_tray_lit(), "03: tray off without choices")
@@ -172,7 +173,7 @@ func _run() -> void:
 	check(short_p.size.x < 80.0 and long_p.size.x > short_p.size.x * 4.0 and long_p.size.x <= rows[0].size.x + 0.5, "01: bubble width follows the text (short %.0f, long %.0f, column %.0f)" % [short_p.size.x, long_p.size.x, rows[0].size.x])
 
 	# ---- 12 minimum font size + brighter times
-	check(_contrast(UITheme.STAMP, UITheme.PANEL) >= 4.5 and _contrast(UITheme.STAMP, UITheme.BG) >= 4.5 and _lum(UITheme.STAMP) > _lum(UITheme.TEXT_DIM), "12: times / sources (STAMP) contrast %.1f:1 on panels, brighter than TEXT_DIM" % _contrast(UITheme.STAMP, UITheme.PANEL))
+	check(_contrast(UITheme.STAMP, UITheme.PANEL) >= 4.5 and _contrast(UITheme.STAMP, UITheme.BG) >= 4.5 and _contrast(UITheme.STAMP, UITheme.PANEL) > _contrast(UITheme.TEXT_DIM, UITheme.PANEL), "12: times / sources (STAMP) contrast %.1f:1 on panels, stronger than TEXT_DIM in light AND dark themes" % _contrast(UITheme.STAMP, UITheme.PANEL))
 	check(_contrast(BoardStyle.INK_SOFT, BoardStyle.PAPER) >= 6.0, "12: card times on paper contrast %.1f:1" % _contrast(BoardStyle.INK_SOFT, BoardStyle.PAPER))
 	var src := FileAccess.get_file_as_string("res://scripts/ui/calendar_view.gd")
 	check(not src.contains("FS_XS - ") and src.contains("UITheme.FS_XS, UITheme.STAMP"), "12: calendar time axis drawn at FS_XS (was FS_XS - 2) in STAMP")

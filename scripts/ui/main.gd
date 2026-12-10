@@ -130,6 +130,9 @@ func _ready() -> void:
 	header_hbox.add_child(_header_avatar)
 	header_hbox.move_child(_header_avatar, 0)
 	_style_static()
+	SurfaceFinish.attach(sidebar, "rail")
+	SurfaceFinish.attach(inspector, "rail")
+	SurfaceFinish.attach(%Header, "header")
 	_build_title_card()
 	_build_thought_box()
 	board = EvidenceBoard.new()
@@ -520,6 +523,7 @@ func apply_palette(id: String, persist := true) -> void:
 	file_title.add_theme_color_override("font_color", UITheme.BRAND)
 	_tc_name.add_theme_color_override("font_color", UITheme.BRAND)
 	$Bg.color = UITheme.BG
+	_apply_layout() # finishes can change corner/depth, never retain stale minima
 	_refresh_header()
 	popups.clear()
 	_refresh_inspector()
@@ -705,7 +709,7 @@ func _view_session(entry: Dictionary) -> void:
 	for s in _sessions:
 		s.box.visible = s == entry
 		s.button.set_pressed_no_signal(s == entry)
-		s.button.modulate = Color.WHITE if s == entry else Color(1, 1, 1, 0.75)
+		s.button.modulate = Color.WHITE # unread/review never fades comparison-critical ink
 	var live: bool = entry == _live
 	back_live_button.visible = not live
 	choice_box.visible = live
@@ -1968,7 +1972,8 @@ func _refresh_question_line() -> void:
 ## Count badge next to an inspector header (dim when 0).
 func _set_count(l: Label, n: int) -> void:
 	l.text = str(n)
-	l.get_parent().modulate.a = 1.0 if n > 0 else 0.55
+	l.get_parent().modulate.a = 1.0
+	l.add_theme_color_override("font_color", UITheme.INVESTIGATION if n > 0 else UITheme.TEXT_DIM)
 
 
 func _perm_name(p: String) -> String:
@@ -2084,8 +2089,10 @@ func _style_static() -> void:
 func _style_section_band(section: Control) -> void:
 	section.draw.connect(func():
 		var r := Rect2(Vector2(-4, -2), section.size + Vector2(8, 4))
-		section.draw_rect(r, UITheme.SECTION_BAND)
-		section.draw_line(Vector2(r.position.x, r.end.y), r.end, UITheme.FRAME, 1.0))
+		var band := UITheme.box(UITheme.SECTION_BAND, UITheme.finish("radius"), UITheme.CLEAR, 0)
+		section.draw_style_box(band, r)
+		section.draw_line(Vector2(r.position.x, r.end.y), r.end, UITheme.FRAME, 1.0)
+		section.draw_line(r.position + Vector2(1, 4), Vector2(r.position.x + 1, r.end.y - 4), UITheme.INVESTIGATION, 2.0))
 	section.resized.connect(section.queue_redraw)
 
 

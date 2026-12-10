@@ -1,8 +1,8 @@
 extends SceneTree
-## Non-headless: matched real gameplay states, 3 palettes, 1280x720 + 520x760.
+## Non-headless: three NEW art directions at matched real gameplay states.
 ## Godot --path . -s res://tests/screenshot_palettes.gd
-## Evidence (gitignored): tests/screenshots/palettes/contact_sheet.png
-const OUT := "res://tests/screenshots/palettes"
+## Evidence (gitignored): tests/screenshots/artdir/contact_sheet.png
+const OUT := "res://tests/screenshots/artdir"
 var main: Control
 var gs: Node
 var captures := {}
@@ -26,13 +26,18 @@ func shot(id: String, state: String) -> void:
 func heading(text: String, width: int) -> Image:
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(width, 40)
-	viewport.transparent_bg = true
+	viewport.transparent_bg = false
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(viewport)
+	var background := ColorRect.new()
+	background.color = Color("eee5d5")
+	background.size = Vector2(width, 40)
+	viewport.add_child(background)
 	var label := Label.new()
 	label.text = text
 	label.theme = UITheme.build()
 	label.add_theme_font_size_override("font_size", UITheme.FS_L)
+	label.add_theme_color_override("font_color", Color("2e253d"))
 	label.position = Vector2(12, 4)
 	viewport.add_child(label)
 	await frames(3)
@@ -46,7 +51,7 @@ func sheet() -> void:
 	var rows := ["chat", "board", "inspector", "lycoris", "narrow_chat"]
 	var cell := Vector2i(640, 400)
 	var image := Image.create(1920, 40 + cell.y * rows.size(), false, Image.FORMAT_RGBA8)
-	image.fill(Color("10151d"))
+	image.fill(Color("eee5d5"))
 	for column in UITheme.PALETTE_IDS.size():
 		var id: String = UITheme.PALETTE_IDS[column]
 		UITheme.set_palette(id)
@@ -62,6 +67,106 @@ func sheet() -> void:
 			image.blit_rect(caption, Rect2i(0, 0, cell.x, 28), Vector2i(column * cell.x, 40 + row * cell.y))
 	assert(image.save_png(OUT + "/contact_sheet.png") == OK)
 	print("contact sheet: " + ProjectSettings.globalize_path(OUT + "/contact_sheet.png"))
+
+## Extra in-engine state evidence for the selected direction. Pointer press
+## uses a real held engine event; callbacks are isolated to keep fixtures stable.
+func recommended_states() -> void:
+	var id := UITheme.DEFAULT_PALETTE
+	root.size = Vector2i(1280, 720)
+	await frames(16)
+	var choices: Array = main.choice_box.get_children().filter(func(b): return b is ChoiceButton and not b.is_queued_for_deletion())
+	var button: ChoiceButton = choices[0]
+	button.grab_focus()
+	await shot(id, "focus")
+	button.release_focus()
+	root.warp_mouse(button.get_global_rect().get_center())
+	var motion := InputEventMouseMotion.new()
+	motion.position = button.get_global_rect().get_center()
+	root.push_input(motion, true)
+	await frames(3)
+	assert(button.get_draw_mode() == BaseButton.DRAW_HOVER, "capture a real hover state")
+	await shot(id, "hover")
+	var connections := button.get_signal_connection_list("pressed")
+	for connection in connections:
+		button.pressed.disconnect(connection.callable)
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.pressed = true
+	down.position = button.get_global_rect().get_center()
+	root.push_input(down, true)
+	await frames(3)
+	assert(button.get_draw_mode() in [BaseButton.DRAW_PRESSED, BaseButton.DRAW_HOVER_PRESSED], "capture a held press")
+	await shot(id, "pressed")
+	root.warp_mouse(Vector2(2, 2))
+	await frames(3)
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.position = Vector2(2, 2)
+	root.push_input(up, true)
+	button.release_focus()
+	button.disabled = true
+	button.refresh_palette()
+	await shot(id, "disabled")
+	button.disabled = false
+	button.cost_label.remove_theme_color_override("font_color")
+	for connection in connections:
+		button.pressed.connect(connection.callable)
+	main.popups.pop("擷取成功：取得新線索", UITheme.SUCCESS, main.inspector.get_global_rect().grow(-60), [main.choice_box.get_global_rect()])
+	main.popups.pop("標記失敗（-5 Token）", UITheme.DANGER, main.header_hbox.get_global_rect(), [main.choice_box.get_global_rect()])
+	await shot(id, "feedback")
+	main.popups.clear()
+	main.show_file("陳立 — 行事曆（3 月）", FileAccess.get_file_as_string("res://story/zh_TW/files/cal_chen.txt"), "cal_chen")
+	await shot(id, "file")
+	main._close_file()
+	main.thought_box.mood = "uneasy"
+	await shot(id, "uneasy")
+	main.thought_box.mood = "calm"
+	root.size = Vector2i(520, 760)
+	await frames(16)
+	main.thought_box.interject(HintAgent.SPEAKER, ["請先核對便條和停用紀錄的來源。"], {"head": "LYCORIS · 支援助理", "head_short": "LYCORIS"})
+	await shot(id, "narrow_lycoris")
+	main.thought_box.end_interjection()
+	main.board.open()
+	await shot(id, "narrow_board")
+	main.board.close()
+	root.size = Vector2i(1920, 1080)
+	await shot(id, "wide")
+	root.size = Vector2i(1024, 720)
+	await shot(id, "medium")
+	root.size = Vector2i(1280, 720)
+	await frames(16)
+
+## Play a fresh prologue to its actual dead-account choice, no invented chat.
+func thriller_state() -> void:
+	root.size = Vector2i(1280, 720)
+	main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	main.apply_palette(UITheme.DEFAULT_PALETTE, false)
+	main._fast = true
+	gs.text_speed = 0.01
+	var guard := 0
+	var reached := false
+	while guard < 8000:
+		guard += 1
+		await process_frame
+		var choices: Array = main.choice_box.get_children().filter(func(b): return b is ChoiceButton and not b.disabled and not b.is_queued_for_deletion())
+		if choices.is_empty():
+			continue
+		if not main._live.is_empty() and main._live.char.id == "chen":
+			reached = true
+			break
+		if guard % 5 == 0:
+			choices.back().pressed.emit()
+	assert(reached, "real prologue reaches the 02:13 account")
+	main._fast = false
+	main.popups.clear()
+	await shot(UITheme.DEFAULT_PALETTE, "0213")
+	root.size = Vector2i(520, 760)
+	await frames(16)
+	await main._scroll_to_bottom()
+	await shot(UITheme.DEFAULT_PALETTE, "0213_narrow")
+	main.queue_free()
+	await frames()
 
 func _run() -> void:
 	assert(DisplayServer.get_name() != "headless", "Visual captures need a renderer")
@@ -112,8 +217,12 @@ func _run() -> void:
 		await shot(id, "board")
 		main.board.clear_draft()
 		main.board.close()
-		# Full screenshot retains the context of the populated inspector.
+		# The same populated inspector, with a real file-row focus to show its
+		# interactive layer rather than duplicating the chat beauty shot.
+		var file_row: Button = main._file_row("cal_chen")
+		file_row.grab_focus()
 		await shot(id, "inspector")
+		file_row.release_focus()
 		main.thought_box.interject(HintAgent.SPEAKER, ["請先核對便條和停用紀錄的來源。"], {"head": "LYCORIS · 支援助理"})
 		await shot(id, "lycoris")
 		main.thought_box.end_interjection()
@@ -123,9 +232,18 @@ func _run() -> void:
 		await frames(16)
 		await main._scroll_to_bottom()
 		await shot(id, "narrow_chat")
+		main._set_drawer(true)
+		await shot(id, "drawer")
+		main._set_drawer(false)
+		if id == UITheme.DEFAULT_PALETTE:
+			await recommended_states()
+		# Extra polish screenshots must not contaminate the next comparison.
+		main.thought_box.entries = base_entries.duplicate(true)
+		main.thought_box._refresh_count()
 	main.queue_free()
 	await frames()
 	await sheet()
+	await thriller_state()
 	Prefs.reduce_motion = previous_motion
 	UITheme.set_palette(previous_palette)
 	quit(0)

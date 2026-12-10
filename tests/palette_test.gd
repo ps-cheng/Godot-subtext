@@ -22,6 +22,10 @@ func frames(n := 4) -> void:
 		await process_frame
 
 func _run() -> void:
+	check(UITheme.PALETTE_IDS == ["bloom", "nightshift", "risograph"] and UITheme.DEFAULT_PALETTE == "bloom", "new directions replace rejected palettes; bloom is default")
+	UITheme.set_palette("corporate")
+	check(UITheme.palette_id == "bloom", "retired saved theme falls back safely")
+	var finishes := []
 	for id in UITheme.PALETTE_IDS:
 		for role in UITheme.ROLES:
 			var color := UITheme.resolve(role, id)
@@ -31,7 +35,9 @@ func _run() -> void:
 		# All reading surfaces, including choices at hover and warm human bubbles.
 		var minimum_body := 100.0
 		for bg in [UITheme.BG, UITheme.PANEL, UITheme.PANEL_2, UITheme.HEADER,
-			UITheme.INSPECTOR_RAIL, UITheme.REASONING, UITheme.RAISED_HI, UITheme.HUMAN_BUBBLE]:
+			UITheme.SESSION_RAIL, UITheme.INSPECTOR_RAIL, UITheme.SECTION_BAND,
+			UITheme.TRAY, UITheme.REASONING, UITheme.RAISED, UITheme.RAISED_HI,
+			UITheme.HUMAN_BUBBLE, UITheme.AI_BUBBLE, UITheme.resolve("LYCORIS_BG")]:
 			for fg in [UITheme.TEXT, UITheme.STAMP, UITheme.TEXT_DIM]:
 				minimum_body = minf(minimum_body, contrast(fg, bg))
 				check(contrast(fg, bg) >= 4.5, "%s body/meta %.2f:1 (%s on %s)" % [id, contrast(fg, bg), fg.to_html(), bg.to_html()])
@@ -40,7 +46,23 @@ func _run() -> void:
 		for role in ["BRAND", "INVESTIGATION", "SUCCESS", "WARNING", "DANGER", "PERM"]:
 			check(contrast(UITheme.resolve(role), UITheme.RAISED_HI) >= 4.5, "%s %s on brightest control" % [id, role])
 		check(contrast(UITheme.CLUE_FG, UITheme.CLUE_BG) >= 4.5, "%s clue highlight" % id)
-		check(contrast(UITheme.LYCORIS, UITheme.REASONING.blend(Color(UITheme.LYCORIS, 0.1))) >= 4.5, "%s LYCORIS nameplate" % id)
+		var lycoris_bg := UITheme.resolve("LYCORIS_BG")
+		check(contrast(UITheme.LYCORIS, lycoris_bg.blend(Color(UITheme.LYCORIS, 0.1))) >= 4.5, "%s actual LYCORIS nameplate" % id)
+		check(contrast(UITheme.TEXT.lerp(UITheme.LYCORIS, 0.22), lycoris_bg) >= 4.5, "%s LYCORIS body" % id)
+		for color_ in [UITheme.WARNING, UITheme.DANGER]:
+			var mood_bg := UITheme.REASONING.lerp(color_, 0.06)
+			check(contrast(theme_.get_color("default_color", UITheme.V_THOUGHT), mood_bg) >= 4.5, "%s uneasy/alert thought" % id)
+		for type_ in ["Button", UITheme.V_CANDIDATE, UITheme.V_TOOL]:
+			for state in ["hover", "pressed"]:
+				var fg := theme_.get_color("font_" + state + "_color", type_)
+				var sb := theme_.get_stylebox(state, type_) as StyleBoxFlat
+				check(contrast(fg, sb.bg_color) >= 4.5, "%s %s %s ink" % [id, type_, state])
+		for role in ["INVESTIGATION", "PERM"]:
+			check(contrast(UITheme.active_ink(UITheme.resolve(role)), UITheme.RAISED_HI) >= 4.5, "%s unlocked hover ink" % id)
+		check(contrast(UITheme.ACCENT, UITheme.SESSION_RAIL) >= 4.5 and contrast(UITheme.BRAND, UITheme.SESSION_RAIL) >= 4.5, "%s logo/subtitle on broad colored rail" % id)
+		check(contrast(UITheme.DISABLED, UITheme.BG) >= 4.5, "%s readable disabled draft" % id)
+		check(contrast(UITheme.DISABLED, UITheme.REASONING.blend(Color(UITheme.DISABLED, 0.1))) >= 4.5, "%s readable standby nameplate" % id)
+		finishes.append(UITheme.finish("radius"))
 		check(contrast(theme_.get_color("default_color", UITheme.V_TEXT_IRIS), UITheme.AI_BUBBLE) >= 4.5, "%s IRIS reply" % id)
 		check(contrast(theme_.get_color("default_color", UITheme.V_THOUGHT), UITheme.REASONING) >= 4.5, "%s IRIS thought" % id)
 		var states := [UITheme.ACCENT, UITheme.BRAND, UITheme.INVESTIGATION, UITheme.FOCUS, UITheme.SELECTION, UITheme.SUCCESS, UITheme.WARNING, UITheme.DANGER, UITheme.DISABLED, UITheme.LYCORIS]
@@ -48,6 +70,7 @@ func _run() -> void:
 			for j in range(i + 1, states.size()):
 				check(states[i] != states[j], "%s semantic roles remain distinct" % id)
 		print("palette %s: %d tokens; body/meta minimum %.2f:1; contrast matrix checked" % [id, UITheme.ROLES.size(), minimum_body])
+	check(finishes == [12, 0, 2], "directions change silhouettes, not only hues")
 	UITheme.scale_override = 1.0
 	Prefs.load_prefs()
 	var saved := Prefs.palette
@@ -66,6 +89,7 @@ func _run() -> void:
 		guard += 1
 		await process_frame
 	check(guard < 4000, "reached live choices")
+	check(main.thought_box.hint_button.focus_mode == Control.FOCUS_ALL, "hint has an explicit keyboard focus target")
 	main._fast = false
 	gs.add_clue("predecessor")
 	gs.add_clue("report_policy")

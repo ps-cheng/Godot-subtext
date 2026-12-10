@@ -310,12 +310,12 @@ func _build() -> void:
 	_history_btn = Button.new()
 	_history_btn.flat = true
 	_history_btn.theme_type_variation = UITheme.V_LINK
-	_history_btn.focus_mode = Control.FOCUS_NONE
+	_history_btn.focus_mode = Control.FOCUS_ALL
 	_history_btn.pressed.connect(toggle_history)
 	_head.add_child(_history_btn)
 	hint_button = Button.new()
 	hint_button.name = "HintButton"
-	hint_button.focus_mode = Control.FOCUS_NONE
+	hint_button.focus_mode = Control.FOCUS_ALL
 	hint_button.theme_type_variation = UITheme.V_LINK
 	hint_button.pressed.connect(func(): hint_requested.emit())
 	_head.add_child(hint_button)
@@ -486,6 +486,9 @@ func refresh_palette() -> void:
 	for pre in find_children("*", "Label", true, false):
 		if pre.theme_type_variation == UITheme.V_THOUGHT_PREFIX:
 			pre.add_theme_color_override("font_color", color(_inter_by) if is_interjecting() and _inter_box.is_ancestor_of(pre) else color(IRIS))
+	if is_standby():
+		for label in _past_labels:
+			label.add_theme_color_override("default_color", UITheme.TEXT_DIM)
 	if history.visible:
 		_rebuild_history()
 
@@ -685,22 +688,26 @@ func _draw() -> void:
 	if _geo.is_empty() or _zone_poly.size() < 3:
 		return
 	var c := _display_color()
-	draw_colored_polygon(_zone_poly, ZONE_BG)
+	# A guest changes the entire private stage, not just a tiny red rule.
+	var fill := UITheme.resolve("LYCORIS_BG") if _shown_speaker() == HintAgent.SPEAKER else ZONE_BG
+	if _shown_speaker() == IRIS and mood in ["uneasy", "alert"]:
+		fill = fill.lerp(c, 0.06)
+	draw_colored_polygon(_zone_poly, fill)
 	var zt: float = _geo.zone_top
 	var fr: float = _geo.frame_right
-	# faint band under the top edge (inner glow)
-	draw_rect(Rect2(fr, zt, size.x - fr - CHAMFER, 10.0), Color(c, 0.035))
+	draw_rect(Rect2(fr, zt, size.x - fr - CHAMFER, 7.0), Color(c, 0.07))
 	for run in _border_runs:
 		# A dark gasket and pale inner rim separate private reasoning from the
 		# transcript even without hue. Keep the original portrait-wrap outline.
-		draw_polyline(run, Color(UITheme.BG, 0.9), 8.0, true)
-		draw_polyline(run, Color(c, 0.65), 2.0, true)
+		draw_polyline(run, Color(UITheme.BG, 0.95), 8.0, true)
+		draw_polyline(run, Color(c, 0.9), 3.0 if UITheme.finish("kind") == "enamel" else 2.0, true)
 	# hairline + ticks
 	draw_line(Vector2(fr + 14.0, zt + 5.0), Vector2(size.x - CHAMFER - 8.0, zt + 5.0), Color(c, 0.12), 1.0)
 	var tx := size.x - CHAMFER - 14.0
 	for i in 4:
 		draw_line(Vector2(tx - i * 7.0, zt - 3.0), Vector2(tx - i * 7.0, zt + 3.0), Color(c, 0.5 - i * 0.1), 1.0)
 	draw_rect(Rect2(fr + 2.0, zt - 2.0, 26.0, 4.0), Color(c, 0.8))
+	SurfaceFinish.draw_trim(self, Rect2(fr, zt, size.x - fr, size.y - zt), "reasoning")
 
 
 # ---------------------------------------------------------------- thoughts
@@ -1222,7 +1229,8 @@ func _build_past() -> void:
 			row.add_child(cap)
 			var l: RichTextLabel = make_label.call({"text": last.text, "spans": last.spans}, {"kind": "think", "who": src_who, "when": last.get("when", "")})
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			l.modulate.a = 0.75
+			# Past thoughts remain evidence: subordinate ink, never alpha-faded.
+			l.add_theme_color_override("default_color", UITheme.TEXT_DIM)
 			row.add_child(l)
 			_past_labels.append(l)
 			_past_box.add_child(row)
@@ -1408,7 +1416,7 @@ func set_hint_state(text: String, enabled: bool, tip: String, accent: Color) -> 
 	# Main supplies investigation color; LYCORIS red is reserved for speech.
 	var c := accent if enabled else UITheme.DISABLED
 	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		hint_button.add_theme_color_override(st, c.lightened(0.25) if st == "font_hover_color" else c)
+		hint_button.add_theme_color_override(st, UITheme.active_ink(c) if st == "font_hover_color" else c)
 	hint_button.add_theme_color_override("font_disabled_color", UITheme.DISABLED)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(accent, 0.12 if enabled else 0.0)
@@ -1420,11 +1428,15 @@ func set_hint_state(text: String, enabled: bool, tip: String, accent: Color) -> 
 	sb.content_margin_top = 1
 	sb.content_margin_bottom = 2
 	var hv := sb.duplicate() as StyleBoxFlat
-	hv.bg_color = Color(accent, 0.22)
-	for st2 in ["normal", "focus", "disabled"]:
+	hv.bg_color = Color(accent, 0.16)
+	var down := sb.duplicate() as StyleBoxFlat
+	down.bg_color = Color(accent, 0.22)
+	down.border_color = accent
+	for st2 in ["normal", "disabled"]:
 		hint_button.add_theme_stylebox_override(st2, sb)
 	hint_button.add_theme_stylebox_override("hover", hv)
-	hint_button.add_theme_stylebox_override("pressed", hv)
+	hint_button.add_theme_stylebox_override("pressed", down)
+	hint_button.add_theme_stylebox_override("focus", UITheme._focus_box())
 
 
 func _next_idle() -> void:

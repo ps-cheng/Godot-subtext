@@ -97,8 +97,9 @@ func refresh_palette() -> void:
 	wordmark.add_theme_color_override("font_color", UITheme.ACCENT)
 	badge.get_child(0).add_theme_color_override("font_color", UITheme.ACCENT)
 	var sb := badge.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
-	sb.bg_color = Color(UITheme.ACCENT_DIM, 0.45)
+	sb.bg_color = UITheme.PANEL
 	sb.border_color = Color(UITheme.ACCENT, 0.55)
+	sb.set_corner_radius_all(UITheme.finish("radius") / 2)
 	badge.add_theme_stylebox_override("panel", sb)
 	subtitle.add_theme_color_override("font_color", UITheme.BRAND)
 

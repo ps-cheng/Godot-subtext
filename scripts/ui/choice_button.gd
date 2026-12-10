@@ -29,13 +29,15 @@ func setup(text_: String, cost_: int, affordable: bool, marker = null, unlock_ta
 	alignment = HORIZONTAL_ALIGNMENT_LEFT
 	autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	disabled = not affordable
+	if not affordable:
+		tooltip_text = "Token 不足：需要 %d Token。" % cost
 	focus_mode = Control.FOCUS_ALL
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	if marker != null:
 		_marker_role = "INVESTIGATION" if marker == UITheme.INVESTIGATION else "PERM"
 		add_theme_color_override("font_color", marker)
-		add_theme_color_override("font_hover_color", Color(marker).lightened(0.3))
-		add_theme_color_override("font_pressed_color", Color(marker).lightened(0.3))
+		add_theme_color_override("font_hover_color", UITheme.active_ink(marker))
+		add_theme_color_override("font_pressed_color", UITheme.active_ink(marker))
 	if cost > 0:
 		cost_label = Label.new()
 		cost_label.name = "Cost"
@@ -79,8 +81,8 @@ func refresh_palette() -> void:
 	if _marker_role != "":
 		var marker := UITheme.resolve(_marker_role)
 		add_theme_color_override("font_color", marker)
-		add_theme_color_override("font_hover_color", marker.lightened(0.3))
-		add_theme_color_override("font_pressed_color", marker.lightened(0.3))
+		add_theme_color_override("font_hover_color", UITheme.active_ink(marker))
+		add_theme_color_override("font_pressed_color", UITheme.active_ink(marker))
 	if disabled and cost_label != null:
 		cost_label.add_theme_color_override("font_color", UITheme.DANGER)
 	if tag_label != null:

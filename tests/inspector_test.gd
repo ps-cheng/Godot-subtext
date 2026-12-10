@@ -69,7 +69,7 @@ func _run() -> void:
 	main._refresh_inspector()
 	for l in [clue_list, hyp_list]:
 		check(l.get_child_count() == 1 and l.get_child(0) is Label and l.get_child(0).theme_type_variation == UITheme.V_EMPTY, "%s: compact dim empty state" % l.name)
-	check(main.get_node("%CluesCount").text == "0" and main.get_node("%CluesCount").get_parent().modulate.a < 1.0, "zero count badge is dimmed")
+	check(main.get_node("%CluesCount").text == "0" and main.get_node("%CluesCount").get_parent().modulate.a == 1.0 and main.get_node("%CluesCount").get_theme_color("font_color") == UITheme.TEXT_DIM, "zero count uses readable secondary ink, not low-contrast alpha")
 
 	# ---- data rows
 	gs.add_clue("chen_usb", {"kind": "msg", "who": "陳立", "when": "3/16（二）02:13"})

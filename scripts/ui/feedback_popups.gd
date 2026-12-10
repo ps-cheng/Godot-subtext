@@ -32,6 +32,12 @@ func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
+## Feedback is transient: an interrupted viewport layout invalidates its
+## anchor and avoid geometry. Dismiss, rather than keep stale offscreen coords.
+func _ready() -> void:
+	resized.connect(clear)
+
+
 ## Shows `text` near `anchor` (canvas rect; a point = a zero-size rect),
 ## clear of `anchor` and of every rect in `avoid`. Returns the popup.
 func pop(text: String, col: Color, anchor: Rect2, avoid: Array = []) -> Control:
@@ -39,19 +45,19 @@ func pop(text: String, col: Color, anchor: Rect2, avoid: Array = []) -> Control:
 	p.name = "Popup"
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(UITheme.BG, 0.96)
+	sb.bg_color = UITheme.RAISED # opaque ink/paper; no surface-dependent contrast
 	sb.border_color = Color(col, 0.85)
 	sb.border_width_left = 3
 	sb.set_border_width(SIDE_TOP, 1)
 	sb.set_border_width(SIDE_RIGHT, 1)
 	sb.set_border_width(SIDE_BOTTOM, 1)
-	sb.set_corner_radius_all(4)
+	sb.set_corner_radius_all(UITheme.finish("radius"))
 	sb.content_margin_left = 10
 	sb.content_margin_right = 10
 	sb.content_margin_top = 4
 	sb.content_margin_bottom = 5
-	sb.shadow_color = Color(0, 0, 0, 0.45)
-	sb.shadow_size = 6
+	sb.shadow_color = Color(UITheme.INK, 0.16 if UITheme.is_light() else 0.45)
+	sb.shadow_size = 4
 	p.add_theme_stylebox_override("panel", sb)
 	var l := Label.new()
 	l.theme_type_variation = UITheme.V_MONO

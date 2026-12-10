@@ -5,51 +5,75 @@ extends RefCounted
 
 # ---------------------------------------------------------------- palette
 
-## Layer 1: named primitive ramps. Columns are 企業/夜班/檔案, not meanings.
-## Layer 2: ROLES maps meanings to ramps; component styles below consume roles.
-const PALETTE_IDS := ["corporate", "neon", "archive"]
-const PALETTE_NAMES := ["企業明亮", "霓虹夜班", "紙本檔案"]
-const DEFAULT_PALETTE := "corporate"
+## Layer 1: material swatches, columns = 花漾 / 夜班 / 橘印.
+## Layer 2: semantic roles. Layer 3: component finishes in build().
+## These replace the rejected corporate/neon/archive palettes, not aliases.
+const PALETTE_IDS := ["bloom", "nightshift", "risograph"]
+const PALETTE_NAMES := ["花漾服務台", "夜班遊樂場", "橘印調查局"]
+const DEFAULT_PALETTE := "bloom"
 const PRIMITIVES := {
-	"void": ["10151d", "10101e", "111a1d"],
-	"slate_950": ["19212c", "1b1930", "1c282c"],
-	"slate_900": ["252e3b", "29233e", "29383b"],
-	"slate_850": ["2d3947", "332946", "324144"],
-	"slate_800": ["344353", "3c304f", "3c494b"],
-	"slate_750": ["3c4b5b", "443555", "465151"],
-	"slate_600": ["65748a", "79658e", "73817e"],
-	"slate_700": ["49576b", "514260", "505f5c"],
-	"cream_050": ["f5f0e7", "f6efff", "f4efdf"],
-	"stone_200": ["d7cec2", "d4c9e5", "d9d3bf"],
-	"stone_300": ["beb8b1", "beb2d0", "c1c3b3"],
-	"sand_800": ["40332e", "403039", "413c30"],
-	"cyan_300": ["7cdeea", "69e7f2", "91d8dc"],
-	"cyan_900": ["15343e", "12323e", "203b40"],
-	"cyan_700": ["2b626e", "216171", "386167"],
-	"coral_300": ["ffad82", "8cf0c6", "e9b597"],
-	"amber_200": ["f2d29b", "ffd49c", "e7ce99"],
-	"amber_900": ["51422d", "4d3a36", "51472f"],
-	"lavender_300": ["d5baff", "e0b5ff", "c4c6ff"],
-	"blue_300": ["9ebeff", "a7afff", "a7c9df"],
-	"green_300": ["99e0af", "b8ed8c", "b6d7a7"],
-	"gold_300": ["ffe078", "f9ed89", "f5dda0"],
-	"peach_300": ["ffa79f", "ffb49a", "f3b5a8"],
-	"rose_400": ["ff7c94", "ff819f", "ffa0b2"],
+	"canvas": ["fff7e6", "241c38", "fff1d8"],
+	"case_inset": ["f3eaff", "312744", "f7d9b0"],
+	"case_soft": ["efe0ff", "3d2d53", "ffe8bd"],
+	"case_left": ["bca0e9", "4d286a", "edbb82"],
+	"case_right": ["a7ddc8", "1e484b", "f3d478"],
+	"identity": ["ffd266", "543b6c", "f2b69b"],
+	"section": ["d4eee0", "295357", "ffe3a0"],
+	"control": ["fffcf4", "543d6b", "fff9eb"],
+	"control_hover": ["fff2bd", "604575", "ffe8bd"],
+	"control_well": ["e2d2f4", "37254e", "e9b77c"],
+	"edge": ["79678d", "b397d2", "9b7051"],
+	"hairline": ["a18cb6", "87659f", "bb8c61"],
+	"ink": ["2e253d", "fff6e5", "352921"],
+	"ink_secondary": ["483750", "d7cce9", "554437"],
+	"ink_stamp": ["3e2f48", "eadfcf", "49382d"],
+	"human": ["fffcf4", "533b50", "fff9eb"],
+	"iris_ink": ["46267b", "d7ff85", "244f57"],
+	"iris_well": ["d9ede5", "21464a", "d5e4d4"],
+	"iris_stage": ["d1bcf6", "492783", "f6c58f"],
+	"iris_edge": ["8872aa", "92ad58", "61827a"],
+	"company_ink": ["712130", "ffbe9f", "813429"],
+	"detective_ink": ["154e46", "f7d37e", "225344"],
+	"detective_well": ["cbe3cb", "493c32", "d3dfbc"],
+	"focus_ink": ["a11d75", "f8bdff", "86245b"],
+	"selection_ink": ["2b5988", "9edfff", "275c89"],
+	"success_ink": ["205332", "a5e4b3", "2c5431"],
+	"warning_ink": ["63460f", "ffe18d", "68430d"],
+	"danger_ink": ["8c2436", "ffb8b4", "872832"],
+	"disabled_ink": ["503d59", "c6b8d3", "574536"],
+	"lycoris_ink": ["942341", "ffabc5", "8c2440"],
+	"lycoris_stage": ["ffd9dc", "582944", "f8cebd"],
 }
 const ROLES := {
-	"BG": "void", "SURFACE": "void", "PANEL": "slate_950", "PANEL_2": "slate_900",
-	"SESSION_RAIL": "slate_900", "INSPECTOR_RAIL": "slate_850", "HEADER": "slate_800",
-	"SECTION_BAND": "slate_800", "RAISED": "slate_800", "RAISED_HI": "slate_750",
-	"TRAY": "slate_850", "FRAME": "slate_600", "LINE": "slate_700",
-	"TEXT": "cream_050", "TEXT_DIM": "stone_300", "STAMP": "stone_200",
-	"ACCENT": "cyan_300", "ACCENT_DIM": "cyan_700", "AI_BUBBLE": "cyan_900",
-	"REASONING": "cyan_900", "HUMAN_BUBBLE": "sand_800",
-	"BRAND": "coral_300", "INVESTIGATION": "amber_200", "INVESTIGATION_BG": "amber_900",
-	"FOCUS": "lavender_300", "SELECTION": "blue_300", "SUCCESS": "green_300",
-	"WARNING": "gold_300", "DANGER": "peach_300", "DISABLED": "stone_300",
-	"LYCORIS": "rose_400", "PERM": "gold_300", "WARN": "peach_300",
-	"CLUE_FG": "amber_200", "CLUE_BG": "amber_900",
+	"BG": "canvas", "SURFACE": "canvas", "PANEL": "case_inset", "PANEL_2": "case_soft",
+	"SESSION_RAIL": "case_left", "INSPECTOR_RAIL": "case_right", "HEADER": "identity",
+	"SECTION_BAND": "section", "RAISED": "control", "RAISED_HI": "control_hover",
+	"TRAY": "control_well", "FRAME": "edge", "LINE": "hairline",
+	"TEXT": "ink", "TEXT_DIM": "ink_secondary", "STAMP": "ink_stamp",
+	"ACCENT": "iris_ink", "ACCENT_DIM": "iris_edge", "AI_BUBBLE": "iris_well",
+	"REASONING": "iris_stage", "HUMAN_BUBBLE": "human",
+	"BRAND": "company_ink", "INVESTIGATION": "detective_ink", "INVESTIGATION_BG": "detective_well",
+	"FOCUS": "focus_ink", "SELECTION": "selection_ink", "SUCCESS": "success_ink",
+	"WARNING": "warning_ink", "DANGER": "danger_ink", "DISABLED": "disabled_ink",
+	"LYCORIS": "lycoris_ink", "LYCORIS_BG": "lycoris_stage", "PERM": "warning_ink", "WARN": "danger_ink",
+	"CLUE_FG": "detective_ink", "CLUE_BG": "detective_well",
 }
+## Finishes change silhouette, edge rhythm and physical depth, not layout.
+const FINISHES := {
+	"bloom": {"radius": 12, "bubble": 14, "edge": 2, "depth": 3, "kind": "enamel"},
+	"nightshift": {"radius": 0, "bubble": 3, "edge": 1, "depth": 2, "kind": "arcade"},
+	"risograph": {"radius": 2, "bubble": 2, "edge": 1, "depth": 0, "kind": "print"},
+}
+
+static func finish(key: String) -> Variant:
+	return FINISHES[palette_id][key]
+
+static func is_light() -> bool:
+	return palette_id != "nightshift"
+
+## State emphasis must darken ink on light surfaces, not wash it to white.
+static func active_ink(c: Color) -> Color:
+	return c.darkened(0.12) if is_light() else c.lightened(0.12)
 static var palette_id := DEFAULT_PALETTE
 
 static func resolve(role: String, palette := "") -> Color:
@@ -443,15 +467,21 @@ static func build() -> Theme:
 	t.set_stylebox("panel", "PanelContainer", box(PANEL, 0, Color(0, 0, 0, 0), 14))
 	t.set_stylebox("panel", "Panel", box(PANEL, 0))
 
-	t.set_stylebox("normal", "Button", _raised(box(PANEL_2, 4, LINE, 10)))
-	t.set_stylebox("hover", "Button", _raised(box(HEADER, 4, FRAME, 10)))
-	t.set_stylebox("pressed", "Button", box(PANEL_2, 4, SELECTION, 10))
-	t.set_stylebox("disabled", "Button", box(PANEL, 4, LINE, 10))
+	t.set_stylebox("normal", "Button", _raised(box(RAISED, finish("radius"), FRAME, 10)))
+	t.set_stylebox("hover", "Button", _raised(box(RAISED_HI, finish("radius"), SELECTION, 10)))
+	t.set_stylebox("pressed", "Button", box(TRAY, finish("radius"), SELECTION, 10))
+	t.set_stylebox("disabled", "Button", box(PANEL, finish("radius"), LINE, 10))
 	t.set_stylebox("focus", "Button", _focus_box())
 	t.set_color("font_color", "Button", TEXT)
-	t.set_color("font_hover_color", "Button", Color.WHITE)
-	t.set_color("font_pressed_color", "Button", Color.WHITE)
-	t.set_color("font_disabled_color", "Button", TEXT_DIM)
+	t.set_color("font_hover_color", "Button", active_ink(TEXT))
+	t.set_color("font_pressed_color", "Button", active_ink(TEXT))
+	t.set_color("font_focus_color", "Button", TEXT)
+	t.set_color("font_disabled_color", "Button", DISABLED)
+	# Engine tooltips must share the same local material and readable ink.
+	t.set_stylebox("panel", "TooltipPanel", _frame_box(RAISED, FRAME, 10))
+	t.set_color("font_color", "TooltipLabel", TEXT)
+	t.set_font("font", "TooltipLabel", sans())
+	t.set_font_size("font_size", "TooltipLabel", FS_S)
 
 	var bar_bg := box(PANEL_2, 2, Color(0, 0, 0, 0), 0)
 	var bar_fg := box(SUCCESS, 2, Color(0, 0, 0, 0), 0)
@@ -510,13 +540,17 @@ static func build() -> Theme:
 	_panel_var(t, V_CHIP_PANEL, box(PANEL_2, 10, LINE, 8))
 	t.get_stylebox("panel", V_CHIP_PANEL).content_margin_top = 1
 	t.get_stylebox("panel", V_CHIP_PANEL).content_margin_bottom = 1
-	var card := _raised(box(HEADER, 6, FRAME, 14))
-	card.border_width_top = 2
+	var card := _raised(_frame_box(HEADER, BRAND, 14))
+	card.border_width_top = 4 if finish("kind") == "enamel" else 2
+	card.border_width_bottom = 3 if finish("kind") == "print" else card.border_width_bottom
 	_panel_var(t, V_CARD, card)
-	_panel_var(t, V_BUBBLE_AI, box(AI_BUBBLE, 8, Color(ACCENT, 0.25), 12))
-	_panel_var(t, V_BUBBLE_HUMAN, box(HUMAN_BUBBLE, 8, Color(0, 0, 0, 0), 12))
-	_panel_var(t, V_BOARD_PANEL, box(PANEL_2, 6, INVESTIGATION, 18))
-	_panel_var(t, V_FILE_PANEL, box(PANEL_2, 6, BRAND, 18))
+	_panel_var(t, V_BUBBLE_AI, box(AI_BUBBLE, finish("bubble"), ACCENT_DIM, 12))
+	var human := box(HUMAN_BUBBLE, finish("bubble"), LINE, 12)
+	if finish("kind") == "enamel":
+		human.corner_radius_top_left = 3
+	_panel_var(t, V_BUBBLE_HUMAN, human)
+	_panel_var(t, V_BOARD_PANEL, _frame_box(PANEL_2, INVESTIGATION, 18))
+	_panel_var(t, V_FILE_PANEL, _frame_box(PANEL_2, BRAND, 18))
 	_panel_var(t, V_DRAWER, _rail_box(INSPECTOR_RAIL, true))
 	_panel_var(t, V_OVERLAY, box(Color(BG, 0.96), 0))
 	_panel_var(t, V_CAL_EVENT, box(PANEL_2, 4, BRAND, 5))
@@ -528,16 +562,16 @@ static func build() -> Theme:
 	_panel_var(t, V_INSPECTOR_RAIL, _rail_box(INSPECTOR_RAIL, true))
 	# Session selection is a stable inset plate + left marker, not a focus ring.
 	t.set_type_variation(V_SESSION, "Button")
-	t.set_stylebox("normal", V_SESSION, box(SESSION_RAIL, 3, LINE, 10))
-	t.set_stylebox("hover", V_SESSION, box(HEADER, 3, FRAME, 10))
-	var selected := box(HEADER, 3, SELECTION, 10)
-	selected.border_width_left = 3
+	t.set_stylebox("normal", V_SESSION, box(SESSION_RAIL, finish("radius"), LINE, 10))
+	t.set_stylebox("hover", V_SESSION, box(RAISED, finish("radius"), FRAME, 10))
+	var selected := box(RAISED_HI, finish("radius"), SELECTION, 10)
+	selected.border_width_left = 4
 	t.set_stylebox("pressed", V_SESSION, selected)
 	t.set_stylebox("hover_pressed", V_SESSION, selected)
 	t.set_stylebox("focus", V_SESSION, _focus_box())
 
 	# ---- IRIS console look: flat blocks, mono text, no rounded bubble
-	_panel_var(t, V_BLOCK_AI, _rule_box(Color(AI_BUBBLE, 0.55), ACCENT, 2, 12))
+	_panel_var(t, V_BLOCK_AI, _rule_box(AI_BUBBLE, ACCENT, 3, 12))
 	_panel_var(t, V_BLOCK_THINK, _rule_box(Color(0, 0, 0, 0), Color(ACCENT, 0.35), 1, 10))
 	_label_var(t, V_IRIS_PREFIX, FS_M, ACCENT, true, WEIGHT_BOLD)
 	t.set_type_variation(V_TEXT_IRIS, "RichTextLabel")
@@ -545,7 +579,7 @@ static func build() -> Theme:
 	t.set_font_size("normal_font_size", V_TEXT_IRIS, FS_M)
 	t.set_font("bold_font", V_TEXT_IRIS, mono(WEIGHT_BOLD))
 	t.set_font_size("bold_font_size", V_TEXT_IRIS, FS_M)
-	t.set_color("default_color", V_TEXT_IRIS, TEXT.lerp(ACCENT, 0.35))
+	t.set_color("default_color", V_TEXT_IRIS, TEXT.lerp(ACCENT, 0.2))
 
 	# ---- IRIS zone (scripts/ui/thought_box.gd)
 	t.set_type_variation(V_TEXT_THINK, "RichTextLabel")
@@ -593,8 +627,8 @@ static func build() -> Theme:
 	t.set_type_variation(V_TOOL, "Button")
 	t.set_font_size("font_size", V_TOOL, FS_S)
 	t.set_color("font_color", V_TOOL, TEXT.lerp(TEXT_DIM, 0.2))
-	t.set_color("font_hover_color", V_TOOL, Color.WHITE)
-	t.set_color("font_pressed_color", V_TOOL, Color.WHITE)
+	t.set_color("font_hover_color", V_TOOL, active_ink(TEXT))
+	t.set_color("font_pressed_color", V_TOOL, active_ink(TEXT))
 	t.set_stylebox("normal", V_TOOL, _tool_box(PANEL, LINE))
 	t.set_stylebox("hover", V_TOOL, _tool_box(HEADER, INVESTIGATION))
 	t.set_stylebox("pressed", V_TOOL, _tool_box(PANEL_2, SELECTION))
@@ -621,9 +655,9 @@ static func build() -> Theme:
 	t.set_font("font", V_CANDIDATE, sans())
 	t.set_font_size("font_size", V_CANDIDATE, FS_M)
 	t.set_color("font_color", V_CANDIDATE, TEXT)
-	t.set_color("font_hover_color", V_CANDIDATE, Color.WHITE)
-	t.set_color("font_pressed_color", V_CANDIDATE, Color.WHITE)
-	t.set_color("font_focus_color", V_CANDIDATE, Color.WHITE)
+	t.set_color("font_hover_color", V_CANDIDATE, active_ink(TEXT))
+	t.set_color("font_pressed_color", V_CANDIDATE, active_ink(TEXT))
+	t.set_color("font_focus_color", V_CANDIDATE, TEXT)
 	t.set_color("font_disabled_color", V_CANDIDATE, DISABLED)
 	t.set_stylebox("normal", V_CANDIDATE, _choice_box(RAISED, FRAME, true))
 	t.set_stylebox("hover", V_CANDIDATE, _choice_box(RAISED_HI, SELECTION, true))
@@ -639,9 +673,9 @@ static func build() -> Theme:
 	_label_var(t, V_CHOICE_TAG, FS_XS, INVESTIGATION, false, WEIGHT_BOLD)
 	_label_var(t, V_CHOICE_HEAD, FS_XS, STAMP, true)
 	t.set_type_variation(V_CHOICE_TRAY, "Panel")
-	var tray := box(TRAY, 4, FRAME, 0)
-	tray.border_width_top = 2
-	tray.shadow_color = Color(0, 0, 0, 0.5)
+	var tray := box(TRAY, finish("radius"), FRAME, 0)
+	tray.border_width_top = 3
+	tray.shadow_color = Color(INK, 0.12 if is_light() else 0.5)
 	tray.shadow_size = 5
 	tray.shadow_offset = Vector2(0, -2)
 	tray.expand_margin_left = 8
@@ -680,6 +714,12 @@ static func build() -> Theme:
 
 ## Re-applies the layout-dependent theme constants (bubble row gutters).
 static func apply_layout(t: Theme, mode: int) -> void:
+	# The 72px avatar rail cannot keep desktop 14px padding AND the session
+	# button's 8px inner insets: that clips a 34px portrait. Reflow padding,
+	# never shrink the avatar or change the locked column width.
+	var rail := t.get_stylebox("panel", V_SESSION_RAIL) as StyleBoxFlat
+	rail.content_margin_left = 7 if mode == Layout.NARROW else CHAT_PAD
+	rail.content_margin_right = rail.content_margin_left
 	var g: int = metrics(mode).gutter
 	# IRIS output is a content-width console block aligned to the right
 	t.set_constant("margin_left", V_ROW_AI, g)
@@ -718,7 +758,7 @@ static func _rail_box(fill: Color, right_rail: bool) -> StyleBoxFlat:
 
 
 static func _focus_box() -> StyleBoxFlat:
-	var s := box(CLEAR, 4, FOCUS, 0)
+	var s := box(CLEAR, finish("radius"), FOCUS, 0)
 	s.draw_center = false
 	s.set_border_width_all(2)
 	return s
@@ -726,9 +766,17 @@ static func _focus_box() -> StyleBoxFlat:
 
 ## Small downward shadow only on raised identity plates / controls.
 static func _raised(s: StyleBoxFlat) -> StyleBoxFlat:
-	s.shadow_color = Color(0, 0, 0, 0.35)
-	s.shadow_size = 3
-	s.shadow_offset = Vector2(0, 1)
+	var depth: int = finish("depth")
+	s.shadow_color = Color(TEXT if is_light() else INK, 0.18 if is_light() else 0.4)
+	s.shadow_size = depth
+	s.shadow_offset = Vector2(depth, depth)
+	return s
+
+
+static func _frame_box(fill: Color, edge: Color, pad: int) -> StyleBoxFlat:
+	var s := box(fill, finish("radius"), edge, pad)
+	s.set_border_width_all(finish("edge"))
+	s.border_width_top = 4
 	return s
 
 
@@ -737,8 +785,8 @@ static func _choice_box(bg: Color, border: Color, lifted: bool) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
 	s.border_color = border
-	s.set_border_width_all(1)
-	s.set_corner_radius_all(6)
+	s.set_border_width_all(finish("edge"))
+	s.set_corner_radius_all(finish("radius"))
 	s.content_margin_left = 16
 	s.content_margin_right = CHOICE_COST_W + 6
 	s.content_margin_top = 8
@@ -750,7 +798,7 @@ static func _choice_box(bg: Color, border: Color, lifted: bool) -> StyleBoxFlat:
 
 ## Tool tile: rounded, room on top for the glyph + key hint (ToolTile).
 static func _tool_box(bg: Color, border: Color) -> StyleBoxFlat:
-	var s := box(bg, 6, border, 9)
+	var s := box(bg, finish("radius"), border, 9)
 	s.content_margin_top = 30
 	s.content_margin_bottom = 7
 	return s
