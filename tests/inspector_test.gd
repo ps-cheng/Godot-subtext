@@ -1,6 +1,6 @@
 extends SceneTree
-## Right inspector (檢視面板): token meter, tool row (ToolTile: 標記 / 擷取 /
-## 推論板), clue / hypothesis / file sections with distinct row kinds and count
+## Right inspector (檢視面板): token meter, tool row (ToolTile: 標記 / 擷取 / 推論板 /
+## 支援), clue / hypothesis / file sections with distinct row kinds and count
 ## badges, compact empty states, and that everything fits the panel at wide,
 ## medium and in the narrow drawer (headless).
 ##   Godot_console.exe --headless --path . -s res://tests/inspector_test.gd
@@ -50,8 +50,9 @@ func _run() -> void:
 	check(main.get_node("%TokenValue").text == str(gs.tokens()) and main.get_node("%TokenMax").text.begins_with("/"), "token meter: value + max (%s %s)" % [main.get_node("%TokenValue").text, main.get_node("%TokenMax").text])
 
 	# ---- tool row
-	var tools: Array = [main.get_node("%MarkButton"), main.get_node("%CaptureButton"), main.get_node("%BoardButton")]
-	check(tools.all(func(t): return t is ToolTile and t.get_parent() == main.get_node("%Tools")), "mark / capture / board are tool tiles in one row")
+	var tools: Array = [main.get_node("%MarkButton"), main.get_node("%CaptureButton"), main.get_node("%BoardButton"), main.support_button]
+	check(tools.all(func(t): return t is ToolTile and t.get_parent() == main.get_node("%Tools")), "mark / capture / board / support are tool tiles in one row")
+	check(tools[3].key_hint == "Q" and tools[3].text.contains(str(gs.HINT_COST)), "support tile: key Q, shows the hint cost (%s)" % tools[3].text)
 	check(tools.all(func(t): return t.text != "" and t.tooltip_text != "" and t.key_hint != ""), "tiles: short label + key hint + full tooltip")
 	check(tools[0].tooltip_text == TranslationServer.translate("UI_MARK") and tools[2].key_hint == "Tab", "tooltips keep the full action names / shortcuts")
 	tools[1].pressed.emit()

@@ -37,7 +37,7 @@ func is_active(h: Dictionary) -> bool:
 ## only its content. "all": the chat screen (header, session list, messages).
 func scope() -> String:
 	if main.overlay.visible or main.board.is_open() or main.thought_box.is_history_open() \
-			or main._drawer_open or main._title_card.visible:
+			or main._drawer_open or main.support_covers_chat() or main._title_card.visible:
 		return "none"
 	if main.file_viewer.visible:
 		return "file"

@@ -3,10 +3,9 @@ extends SceneTree
 ## -> tests/screenshots/:
 ##   ux_thought_more_<w>x<h>   an IRIS thought waiting for a click (▼)
 ##   ux_popup_choice_<w>x<h>   "-N Token" popup next to the clicked choice (choices still up)
-##   ux_hint_<w>x<h>           the hint agent LYCORIS speaking in the IRIS zone
+##   ux_hint_<w>x<h>           the hint agent LYCORIS answering in its side panel
 ##   ux_standby_<w>x<h>        an ended session viewed: IRIS standby (asleep, dimmed)
 ##   ux_review_<w>x<h>         an ended session with an @review line
-##   ux_hint_procedural_1280x720  LYCORIS without art (the procedural placeholder)
 ##   Godot_console.exe --path . -s res://tests/screenshot_uxfix.gd
 
 const OUT := "res://tests/screenshots"
@@ -82,15 +81,7 @@ func _run() -> void:
 		main.request_hint()
 		main.popups.clear()
 		await _shot("ux_hint")
-		tb.end_interjection()
-		if s.x == 1280:
-			var art: String = tb.speakers[HintAgent.SPEAKER].art
-			tb.speakers[HintAgent.SPEAKER].art = ""
-			main.request_hint()
-			main.popups.clear()
-			await _shot("ux_hint_procedural")
-			tb.end_interjection()
-			tb.speakers[HintAgent.SPEAKER].art = art
+		main.support.close()
 		main._fast = true
 	# play on until 許蔓's session: 林以真 + 周承瀚 have ended
 	root.size = SIZES[0]

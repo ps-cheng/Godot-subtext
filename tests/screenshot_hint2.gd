@@ -1,8 +1,9 @@
 extends SceneTree
 ## Visual check (NOT headless) of the hint agent v2 + the sidebar logo, at
 ## 1280x720 and 520x760 (+ 1024x720 for the MEDIUM logo) -> tests/screenshots/:
-##   hint2_none_<w>x<h>    LYCORIS, nothing new for this conversation (free)
-##   hint2_hint_<w>x<h>    LYCORIS giving a hint (lin_marks, after its anchor)
+##   hint2_none_<w>x<h>    LYCORIS's panel, nothing new for this conversation (free)
+##   hint2_hint_<w>x<h>    LYCORIS's panel giving a hint (lin_marks, after its anchor)
+##   (the support panel itself in every state: tests/screenshot_support.gd)
 ##   brand_<w>x<h>         the whole window (sidebar logo in place)
 ##   brand_zoom_<w>x<h>    the top-left corner, 3x (logo detail)
 ##   brand_icon_256        the app icon (assets/brand/icon.svg) rasterised
@@ -65,7 +66,6 @@ func _run() -> void:
 	root.add_child(main)
 	main._fast = true
 	gs.text_speed = 0.05
-	var tb: ThoughtBox = main.thought_box
 	await _until_choices()
 	# lin's greeting: nothing for this conversation yet
 	for s in SIZES:
@@ -74,7 +74,7 @@ func _run() -> void:
 		main.popups.clear()
 		main.request_hint()
 		await _shot("hint2_none")
-		tb.end_interjection()
+		main.support.close()
 	root.size = SIZES[0]
 	_choices()[0].pressed.emit()
 	await _frames(2)
@@ -87,7 +87,7 @@ func _run() -> void:
 		gs.hints_bought.erase("lin_marks")
 		main.request_hint()
 		await _shot("hint2_hint")
-		tb.end_interjection()
+		main.support.close()
 	for s in [SIZES[0], Vector2i(1024, 720), SIZES[1]]:
 		root.size = s
 		await _frames(10)

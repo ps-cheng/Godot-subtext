@@ -3,8 +3,8 @@ extends Control
 ## Small line icons drawn in code (no font / asset dependency), used by the
 ## inspector: tool tiles (mark / capture / board) and file rows (file types).
 ## As a node: set `kind` and `color`; or call Glyph.paint() from any _draw().
-## Kinds: mark, capture, board, calendar, email, table, doc (default), check,
-## clue (a small filled chip).
+## Kinds: mark, capture, board, support (LycorisMark), calendar, email,
+## table, doc (default), check, clue (a small filled chip).
 
 var kind := "doc":
 	set(v):
@@ -80,6 +80,8 @@ static func paint(ci: CanvasItem, kind: String, r: Rect2, c: Color) -> void:
 			sb.bg_color = c
 			sb.set_corner_radius_all(int(r.size.x * 0.25))
 			ci.draw_style_box(sb, r)
+		"support":   # the LYCORIS mark (spider lily), in the tool's ink
+			LycorisMark.paint(ci, r.get_center(), r.size.x * 0.5 + 1.0, c)
 		"check":
 			ci.draw_polyline(PackedVector2Array([p.call(0.14, 0.52), p.call(0.4, 0.78), p.call(0.88, 0.24)]), c, w * 1.2, true)
 		_:   # doc: a page with a folded corner and lines

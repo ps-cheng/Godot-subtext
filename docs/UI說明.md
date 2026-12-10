@@ -7,7 +7,7 @@
 
 **推薦預設：花漾服務台**（`bloom`）。這是重新立案的 **design**，取代被否決的企業明亮／霓虹夜班／紙本檔案；不再以「黑底換面板 hue」為方向。三案有不同大色塊、圓角、邊線與深度，不只更換強調色。完整提案與參考取捨見 `docs/game-ui/art-direction-proposals.md`。
 
-按 **F9** 依序切換「花漾服務台 → 夜班遊樂場 → 橘印調查局」，不重開場景、不推進劇本、不扣 Token、不清除選項或推論板草稿／手動卡片位置；開著的檔案與 LYCORIS 插話也會即時換色。
+按 **F9** 依序切換「花漾服務台 → 夜班遊樂場 → 橘印調查局」，不重開場景、不推進劇本、不扣 Token、不清除選項或推論板草稿／手動卡片位置；開著的檔案與 LYCORIS 支援面板也會即時換色。
 選擇由 `Prefs.palette` 記在 **`user://settings.cfg` → `[ui] palette`**；沒有設定、無效或已退休的三個主題 id 都回到花漾服務台。
 
 ### 三案概念與色域
@@ -30,7 +30,7 @@
 | IRIS 回覆 `AI_BUBBLE` | `#d9ede5` | `#21464a` | `#d5e4d4` |
 | 調查／疑問 `INVESTIGATION` | `#154e46` | `#f7d37e` | `#225344` |
 | LYCORIS 墨 `LYCORIS` | `#942341` | `#ffabc5` | `#8c2440` |
-| LYCORIS 整區 `LYCORIS_BG` | `#ffd9dc` | `#582944` | `#f8cebd` |
+| LYCORIS 面板標題帶 `LYCORIS_BG` | `#ffd9dc` | `#582944` | `#f8cebd` |
 | 焦點 `FOCUS` | `#a11d75` | `#f8bdff` | `#86245b` |
 | 持續選取 `SELECTION` | `#2b5988` | `#9edfff` | `#275c89` |
 | 成功 `SUCCESS` | `#205332` | `#a5e4b3` | `#2c5431` |
@@ -40,7 +40,7 @@
 
 - 顏色佔據左右欄、身份卡與整條內心舞台，**不是只給幾條小線上色**。人類皆靠左共用一種泡泡；IRIS 靠右、等寬平面輸出；選項仍是草稿按鈕＋固定花費欄。
 - IRIS、公司品牌、調查、焦點、選取、狀態各有語意角色；位置、形狀、標籤與價格共同辨識，不以顏色單獨傳意。
-- LYCORIS 發言時**整個舞台換色**，名牌與同一位置的頭像一起換；常駐提示鈕仍用調查角色。uneasy／alert 用 6% 心情色混入舞台，不新增 glitch。
+- LYCORIS **不再借用 IRIS 區**（不換頭像、不換舞台色）：它在右側滑出的**支援面板**裡回答，面板標題帶用 `LYCORIS_BG`、左緣與標題用 `LYCORIS` 紅，內文用一般 `PANEL`／`TEXT`。常駐的「支援」工具鈕仍用調查角色。uneasy／alert 用 6% 心情色混入 IRIS 舞台，不新增 glitch。
 - 原狀態點／形狀、軟木／紙卡／紅線、角色 PNG 完全不重染。正文、時間及來源 **≥4.5:1**、最小 **13px**；亮底 hover 會加深墨色，不能照舊一律變白。工具提示與回饋 popup 也有對應紙／漆面。
 
 ### 如何微調
@@ -49,7 +49,7 @@
 2. 在 **PRIMITIVES** 找三欄 hex：`bloom / nightshift / risograph`。同角色不同場景不要另寫 hex。
 3. 在 **FINISHES** 設定圓角、泡泡、邊線與深度；`SurfaceFinish` 畫靜態圓珠／斜刻線／尺標，不能改動排版或輸入。
 4. `ACCENT` 僅代表 IRIS，不是通用強調；`WARN` 為 `DANGER` 相容別名。`active_ink()` 處理亮／暗底 hover，不把亮底字漂白。
-5. 跑 `tests/palette_test.gd`，再非 headless 跑 `tests/screenshot_palettes.gd`。查看 **`tests/screenshots/artdir/contact_sheet.png`**：左花漾／中夜班／右橘印，依列是聊天選項、推論板、含線索檢視面板、LYCORIS、520×760 聊天；原尺寸與推薦方向的互動／抽屜／檔案／不安狀態 PNG 在同資料夾。
+5. 跑 `tests/palette_test.gd`，再非 headless 跑 `tests/screenshot_palettes.gd`。查看 **`tests/screenshots/artdir/contact_sheet.png`**：左花漾／中夜班／右橘印，依列是聊天選項、推論板、含線索檢視面板、LYCORIS 支援面板、520×760 聊天；原尺寸與推薦方向的互動／抽屜／檔案／不安狀態 PNG 在同資料夾。
 
 色彩層次：**primitive（原始色階）→ semantic（ROLES）→ component（Theme 樣式）**。固定美術顏料是另一種元件 token：`IrisPortrait` 的 `PETAL` 等及 `BoardStyle` 的紙／墨／紅線／軟木值不隨 UI 換色，也不能拿來當一般按鈕配色。
 
@@ -63,12 +63,14 @@
 | `C` | 進入／離開**擷取模式**：拖曳框選一塊畫面（右鍵、`Esc` 也會取消） |
 | 點 IRIS 區 / `Space` / `Enter` | IRIS 思考：下一句（文字還在出現時，先把這句顯示完）。**拖曳選字不算** |
 | `H` | 開／關 IRIS 思考紀錄（也可以點左下角 IRIS 區的頭像） |
+| `Q` | 請 LYCORIS 看看這段對話（＝檢視面板工具列的「支援 · 20」）；面板開著時再按 `Q` 關閉 |
+| 點支援面板 / `Space` / `Enter` | 支援面板開著時：LYCORIS 的下一句（最後一句之後＝關閉面板）；優先於 IRIS 思考 |
 | `F` | 快轉（打字、動畫都縮短；IRIS 思考自動往下走） |
 | `M` | 靜音／取消靜音（會記住） |
 | `R` | 減少動態（會記住） |
 | `F9` | 循環切換介面主題（會記住；不重開劇本） |
 | `Ctrl` + `+` `-` `0` | UI 縮放 |
-| `Esc` | 取消擷取模式／關閉思考紀錄／推論板／檔案／抽屜 |
+| `Esc` | 取消擷取模式／關閉思考紀錄／推論板／檔案／支援面板／抽屜 |
 
 ---
 
@@ -80,7 +82,7 @@
 
 - **滑鼠觸發**（點按鈕、右鍵標記、點檔案列、按推論…）：出現在**滑鼠旁**。如果滑鼠在按鈕上，提示放在那個按鈕的**上方**（沒空間就下方、右邊、左邊），
   **絕對不蓋住剛點的那個按鈕**。（「剛點」＝最近一次輸入是滑鼠，而且在 `POINTER_FRESH_MS` 0.8 秒內。）
-- **鍵盤觸發**：出現在**相關的元素旁**：`E` 標記 → 選取的那段文字旁；`F`／`M`／`R` → 左欄的快捷鍵說明旁（窄版收起時在標題列下方）；提示 agent → 提示按鈕旁；其他 → 聊天標題列下方。
+- **鍵盤觸發**：出現在**相關的元素旁**：`E` 標記 → 選取的那段文字旁；`F`／`M`／`R` → 左欄的快捷鍵說明旁（窄版收起時在標題列下方）；提示 agent 的「-20 Token」→ 支援面板標題帶的左邊（滑鼠或 `Q` 都一樣，面板那一欄整條都避開）；其他 → 聊天標題列下方。
 - **擷取**：出現在擷取的範圍旁（右鍵＝滑鼠旁，框選＝框旁）。
 - **縮放視窗時**：舊的錨點／避讓範圍會失效，因此收起存活中的短 popup；不把舊座標留到窄版造成越界。
 - **永遠不蓋住選項**（聊天欄底部的 IRIS 候選輸出）：選項顯示中時，選項清單整塊都算「要避開」的範圍，提示會往上跳到對話紀錄上。
@@ -107,10 +109,11 @@
 |---|---|---|
 | **寬** WIDE | ≥ 1280 | 三欄：工作階段清單 240／聊天（自動撐滿）／檢視面板 320 |
 | **中** MEDIUM | 960 – 1279 | 三欄，但左欄 208、右欄 264 |
-| **窄** NARROW | < 960 | 左欄縮成 72 寬，只剩頭像；右側「檢視面板」變成**抽屜**：標題列右側的「檢視 · Token xxx」按鈕開關，Esc 或點旁邊的暗處關閉 |
+| **窄** NARROW | < 960 | 左欄縮成 72 寬，只剩頭像；右側「檢視面板」變成**抽屜**：標題列下方那一列的「檢視 · Token xxx」按鈕開關，Esc 或點旁邊的暗處關閉。同一列還有「支援 · 20」「推論板」 |
 
 - **IRIS 區**：三種模式都一樣，畫面最下方一整條（見「IRIS 區」）。三欄（含窄版抽屜）都只到 IRIS 區的上緣為止。
 - 標題列：名字與職稱同一行（職稱太長時以「…」截斷），下一行是權限標籤，讓對話紀錄多一些空間。
+  窄版時，「支援 · 20／推論板／檢視 · Token」三顆按鈕在標題列**自己的一列**（`%ToggleRow`，靠右），不擠在時間／狀態那一欄（窄版標題列因此高 14px）。
 - 聊天欄底部的「正在輸入…」那一行在**選項出現時隱藏**（兩者不會同時出現），把高度讓給對話紀錄。
   1280×720 出選項時，對話紀錄約可同時看到 5 則一行的訊息泡泡（測試會檢查 ≥ 5）。
 - 聊天欄在寬螢幕不會無限拉長：內容欄置中，泡泡最大寬度約 **60 個中文字**（`UITheme.BUBBLE_MAX_CHARS`）。
@@ -307,7 +310,7 @@ const SYSTEM_MONO := [...]
 | 段落 | 樣子 |
 |---|---|
 | **Token** | 左邊「Token」標題，右邊大號成功色等寬數字（`FS_L`）＋暗色「/ 起始值」，下面一條細進度條 |
-| **工具列** | 三個並排的小方塊按鈕：**標記 E**、**擷取 C**、**推論板 Tab**。左上是線條圖示、右上是快捷鍵、下面是短名稱；滑鼠移上去看完整說明（「標記選取文字 (E / 右鍵)」…）。有邊框＋hover，一看就是「工具」，和下面的資料不同 |
+| **工具列** | 四個小方塊按鈕：**標記 E**、**擷取 C**、**推論板 Tab**、**支援 · 20 Q**（請 LYCORIS 看這段對話，見「提示 agent（LYCORIS）」；圖示是彼岸花 logo 的線條版，用調查色）。左上是線條圖示、右上是快捷鍵、下面是短名稱；滑鼠移上去看完整說明（「標記選取文字 (E / 右鍵)」…）。有邊框＋hover，一看就是「工具」，和下面的資料不同 |
 | **線索** ⟨數量⟩ | 標題＋調查色數量徽章＋一條細線。每條線索＝琥珀小方塊＋名稱（內文字級），**沒有框、不能點**；滑鼠移上去看說明與來源（「— 林以真　3/15（一）09:12」） |
 | **目前的疑問** | 只有在有開著的疑問時出現（工具列下方）：調查色小標「目前的疑問」＋最新一題（敘事字重）。見「推論板 → 目前的疑問」 |
 | **推論** ⟨數量⟩ | 每條推論＝調查色 `◆`＋紙色名稱（敘事字重），左側琥珀直線、內嵌暗底（結論，和線索明顯不同） |
@@ -315,7 +318,7 @@ const SYSTEM_MONO := [...]
 
 - 空的段落只顯示暗色小字「（無）」（`V_EMPTY`），數量徽章為 0 時也變暗。
 - 內容超過高度時整個面板捲動；捲軸細、暗，出現時內容自動往左讓出位置。
-- 寬（320）、中（264）、窄版抽屜（最寬 320）都用同一套排版；工具列三個按鈕平分寬度。
+- 寬（320）、中（264）、窄版抽屜（最寬 320）都用同一套排版；工具列在寬／窄版是**一列四個**，中版（264 放不下四個「圖示＋快捷鍵＋名稱」）是 **2×2**（`%Tools` 是 `GridContainer`，`columns` 由 `main._apply_layout()` 設定）。
 
 ---
 
@@ -355,7 +358,8 @@ const SYSTEM_MONO := [...]
 | 工作階段左欄 | `SESSION_RAIL` #bca0e9 | 薰衣草機殼、6px 分隔縫；選中的工作階段是淡黃按鍵＋固定左側標記 |
 | 檢視右欄／窄版抽屜 | `INSPECTOR_RAIL` #a7ddc8 | 整塊薄荷調查側板，表頭底帶＋資料列不額外套框 |
 | 聊天身份卡 | `HEADER` #ffd266 | 向日葵黃漆面、品牌墨粗上緣、短投影，不增加高度 |
-| IRIS 區 | `REASONING` #d1bcf6 | 淡紫舞台、原六角形繞框線；LYCORIS 整區換成 #ffd9dc |
+| IRIS 區 | `REASONING` #d1bcf6 | 淡紫舞台、原六角形繞框線；只屬於 IRIS（LYCORIS 不再換這一區） |
+| LYCORIS 支援面板 | `PANEL` #f3eaff＋標題帶 `LYCORIS_BG` #ffd9dc | 蓋在右欄上；左緣 3px `LYCORIS` 紅線＋往左的短陰影，像從右邊滑出的工具窗 |
 | 選項托盤 | `TRAY` #e2d2f4 | 嵌入機殼、較厚上緣；僅有選項時顯示 |
 | 尚未送出的選項 | `RAISED` #fffcf4 | 奶油琺瑯鍵、2px 墨邊、短硬投影；hover 淡黃＋藍框，按下壓平 |
 
@@ -488,40 +492,52 @@ IRIS 區永遠顯示**目前在看的那個工作階段**：
   紀錄面板出現在頭像上方。點外面、`Esc`、「關閉」關掉；開推論板／檔案／結束畫面時會自動關閉。紀錄裡的文字也可以標記。
 - **換成另一個 AI**：IRIS 區只有**一個頭像位置**。
   先用 `thought_box.add_speaker("v1", {name, head, color, shape, image, art, sound})` 登記外觀，
-  再用 `thought_box.set_speaker("v1")` 把**同一個頭像**換成那個 AI 的樣子（`shape`：`hex`／`diamond` 幾何圖形、`lycoris`（提示 agent 的佔位圖），
+  再用 `thought_box.set_speaker("v1")` 把**同一個頭像**換成那個 AI 的樣子（`shape`：`hex`／`diamond` 幾何圖形、`lycoris`（舊的提示 agent 佔位圖，現在沒有用到），
   或 `image` 放一張圖、`art` 指定一個放 `<表情>.png` 的資料夾，和 IRIS 一樣從框裡探出來），
   IRIS 區邊線、頭像框、名牌顏色與文字也一起換；`set_speaker("iris")` 換回 IRIS。
   `add_thought(…, by = "v1")` 會自動切換（換人時一定開新的一串）；開始新的工作階段（`clear_bubble()`）會自動換回 IRIS。
-  紀錄裡其他 AI 的行前面會有名字標籤。劇本語法沒有開放這個功能；提示 agent 用的是下面的「插話」。
-- **插話（interjection）**：`thought_box.interject(id, 句子們, {head, …})`：另一個 AI 的話**蓋在 IRIS 區目前的內容上面**
-  （不管是進行中、過去的工作階段、待機中），一次一句、▼、點一下／`Space`／`Enter` 下一句；最後一句點掉之後**完全回到原本的樣子**
-  （IRIS 原本等著被點的那句還在等）。插話**不會**讓劇本停下來。插話的句子會寫進思考紀錄（名字標籤＝那個 AI）。
+  紀錄裡其他 AI 的行前面會有名字標籤。這是保留的通用 API：劇本語法沒有開放，提示 agent **也不用它**。
+- **IRIS 區只放 IRIS 自己的內心思考**（2026-12-10 起）。原本給提示 agent 用的「插話」（`interject()`、IRIS 區的「提示」按鈕、LYCORIS 頭像／紅色舞台）已經拿掉；
+  LYCORIS 改在右側的**支援面板**回答（見下一節），它的話也不再寫進 IRIS 的思考紀錄。
 
 ### 提示 agent（LYCORIS）
 
-請另一個 AI（單純的輔助 agent）看看**正在看的這段對話**。規格見 `docs/機制構想.md`「提示 agent」；
+請另一個 AI（單純的輔助 agent）看看**正在看的這段對話**。規格見 `docs/機制構想.md`「提示 agent」與「LYCORIS 改為右側滑出的輔助工具面板」；
 劇本語法 `@hint` 與「沒有新建議」台詞檔見 `docs/寫作指南.md`「提示（`@hint`）」。
-程式：`scripts/ui/hint_agent.gd`（`HintAgent`：選哪一個提示 `pick()`、台詞池 `pick_line()`、外觀定義）、
-`main.gd` 的「hint agent」段（`hint_phase()`、`hint_state()`、`request_hint()`）、`ThoughtBox.interject()`／`hint_button`、`GameState.log_hint()`。
+程式：`scripts/ui/hint_agent.gd`（`HintAgent`：選哪一個提示 `pick()`、台詞池 `pick_line()`）、
+`scripts/ui/support_panel.gd`（`SupportPanel`：右側滑出的支援面板）、`scripts/ui/lycoris_mark.gd`（`LycorisMark`：彼岸花 logo）、
+`main.gd` 的「hint agent」段（`hint_phase()`、`hint_state()`、`request_hint()`、`toggle_support()`、`_layout_support()`）、`GameState.log_hint()`。
 
-- **按鈕**：IRIS 區名牌那一列的最右邊，「紀錄 H」旁：調查色框小按鈕「**提示 · 20**」（一則新建議的價錢，`GameState.HINT_COST`）。
-  滑鼠移上去：「請 LYCORIS 看看這段對話。有新的建議時 -20 Token；沒有新的、或重看說過的建議，不收費。」
-  **為什麼放這裡**：① 三種寬度都看得到（窄版的檢視面板是抽屜，放在那裡平常看不到）；② 按下去，回答就出現在**同一個地方**（頭像換人），因果最清楚；
-  ③ 和檢視面板的工具方塊（標記／擷取／推論板＝玩家自己查案的工具）分開，不會被當成工具、也不會順手誤按；④ IRIS 區是「AI 的地方」，在這裡叫另一個 AI 很合理。
-  現在按鈕沿用調查色，LYCORIS 的紅色保留到它真正出聲；說話者名牌與替換頭像會明確表示換人。
-- **永遠可以按**，只有兩個例外（灰色）：LYCORIS 正在說話、章節結束畫面。看過去（已結束）的工作階段時也可以按。
+- **按鈕**：檢視面板工具列的**第 4 個工具方塊**「**支援 · 20**」，右上角快捷鍵 **`Q`**（一則新建議的價錢，`GameState.HINT_COST`）。
+  圖示是彼岸花 logo 的線條版（`Glyph` 的 `support`），和其他工具一樣用調查色；LYCORIS 的紅色只用在面板本身。
+  **窄版（< 960）**：檢視面板是抽屜，所以標題列下方那一列也有「**支援 · 20**」（在「推論板」「檢視 · Token」旁邊）。
+  滑鼠移上去：「請 LYCORIS 看看這段對話（Q）。有新的建議時 -20 Token；沒有新的、或重看說過的建議，不收費。」
+  `Q` 和按鈕一樣；面板開著時再按 `Q` 是關閉。開推論板／檔案時按 `Q`，面板會開在它們下面（關掉就看得到）。
+- **支援面板**（`SupportPanel`）：按下去，一個像 IDE 側邊助理的工具面板**從畫面右緣滑出**，**剛好蓋住右欄（檢視面板）**，同寬同高；
+  IRIS 區、聊天欄、選項都不會被蓋到。關掉（滑回右邊）就看到原本的檢視面板。
+  - **標題帶**（`LYCORIS_BG`，底線 `LYCORIS` 紅）：小的彼岸花 logo（22px，**不是頭像**）＋「**LYCORIS · 支援助理**」（重看時「… 重述」）＋小字「這段對話：林以真　09:12」＋右邊的「**×**」（`Esc` 也可以關）。
+  - **內文**：LYCORIS 的話，一句一句出現（逐字，45 字／秒；快轉、減少動態時直接出現）；前面說過的句子留在上面、改用次要墨色。
+    句子出現完後右下角 **▼** 閃爍；點內文、`Space`、`Enter`：先把這句顯示完 → 下一句 → 最後一句之後**關閉面板**。拖曳選字不算點。
+    內文的字和 IRIS 思考一樣可以選取、按 `E` 標記。底部小字提示下一下會做什麼（「點一下／Space：下一句」或「…：關閉」）。
+  - `Space`／`Enter` 在面板開著時**先給面板**；IRIS 區如果有一句等著被點，它會繼續等，面板關掉後再點 IRIS 區。
+  - **窄版**：沿用抽屜的位置（右邊、最寬 320），從畫面右緣滑出；但**停在選項上方**（有選項時，面板的底邊在選項列上方 8px），選項一直看得到、點得到。
+    打開抽屜（「檢視」）會關掉支援面板，按「支援」會先關掉抽屜；面板開著時窄版不能擷取（和抽屜一樣，下面的東西被蓋住了）。
+  - 顏色全部用主題的語意色（`PANEL`、`TEXT`、`TEXT_DIM`、`LYCORIS`、`LYCORIS_BG`），`F9` 換主題時開著的面板也會即時換色、不重播。
+  - **換 logo**：放一個 `assets/brand/lycoris_logo.svg`（或 `.png`）就會取代程式畫的彼岸花（`LycorisMark.make()`）。
+    程式畫的版本：側面的彼岸花，花蕊像噴泉一樣往上往外彎、尖端有小點，下面幾片往回捲的花瓣和短莖；小於 30px 時自動減少筆畫（5 根花蕊、2 片花瓣），16–22px 也不會糊成一團。
+  - `assets/agents/lycoris/*.png`（舊的 LYCORIS 頭像）留在專案裡，但目前沒有用到。
+- **永遠可以按**，只有兩個例外（灰色）：支援面板開著（LYCORIS 正在回答）、章節結束畫面（章節結束時面板會自動關掉）。看過去（已結束）的工作階段時也可以按。
 - **一次一則、一個價錢**（沒有分層）。按下去 LYCORIS 一定會出現，說的是：
-  1. **新的建議**（這段對話有、還沒買過）：-20 Token（按鈕旁跳出「-20 Token」），1–3 句；
-  2. **說過的建議**（這段對話的建議都買過了，但還用得上；最後買的那則）：先一句「剛才說過了，再說一次。」之類，再重述，**免費**；名牌「LYCORIS · 支援助理　重述」；
+  1. **新的建議**（這段對話有、還沒買過）：-20 Token（面板標題帶的**左邊**跳出「-20 Token」，不蓋到面板和選項），1–3 句；
+  2. **說過的建議**（這段對話的建議都買過了，但還用得上；最後買的那則）：先一句「剛才說過了，再說一次。」之類，再重述，**免費**；面板標題「LYCORIS · 支援助理　重述」；
   3. **沒有新的**：一句「目前沒有要補充的。」之類，**免費、不扣 Token**（不會連續兩次同一句）。
      對話還在進行（訊息還沒說完）時是「對方還在說。我習慣等人說完，再下判斷。」之類；已結束的工作階段是「這段對話已經結束了…」之類；
   4. Token 不夠買新的建議：「有一則建議，要 20 Token。你的餘額不夠。我不賒帳。」之類，免費。
 - **跟著對話，不跟著整體進度**：只看**正在看的那個工作階段**的提示（`@hint` 第 2 欄）；切到別的工作階段，按下去得到的是那段對話的提示。
 - **不會講到還沒看到的東西**：訊息還在出現（打字中、逐字顯示）時不給提示；有錨點（`seen("ref")`）的提示在那則訊息**顯示之後**才有，
   可以在 IRIS 思考等點擊時問；沒有錨點的提示只在**出現選項**或**工作階段結束**之後才有。
-- **演出**：IRIS 區的頭像**同一個位置**換成 LYCORIS（`assets/agents/lycoris/<表情>.png`，沒有圖時用程式畫的彼岸花佔位圖），
-  邊線、頭像框、名牌變紅，名牌「LYCORIS · 支援助理」（窄版「LYCORIS」），一句一句說（▼），點完換回 IRIS（IRIS 原本等著被點的那句還在等）。
-  LYCORIS 的話寫進思考紀錄（`H`），歸在**那個工作階段**底下。
+- **演出**：只在支援面板裡（見上面）。**IRIS 區完全不變**：不換頭像、不換紅色、不寫進 IRIS 的思考紀錄（`H`）。
+  LYCORIS 說過什麼記在 `GameState.hint_log`；要再看一次，就再按一次（說過的建議重看免費）。
 - **紀錄**：**每一次按**都記在 `GameState.hint_log`：`kind`（`new` 付費／`replay` 重看／`none` 沒有新的／`tokens` 不夠）、id、花費、
   `free`（免費的那幾種＝true）、工作階段（角色 id＋第幾次）、時間、剩餘 Token。`hints_bought[id]`＝買過的提示。
   劇本條件可以用 `hint_bought("id")`、`hints_used()`（付費的次數；之後的劇情可以用，例如提示用太多的人會被 LYCORIS 記住）。
@@ -671,13 +687,14 @@ Godot 只要腳本定義了 `_process`，節點進入場景樹時就自動開啟
 | `scripts/story/questions.gd` | 目前的疑問（`@question`）：何時開啟／解開（狀態在 `GameState.questions`） |
 | `scripts/ui/brand_mark.gd`、`brand_logo.gd`、`tools/make_brand_icon.gd` | 左上角 logo（向量光圈標誌＋字標）、App 圖示產生器（→ `assets/brand/icon.svg`） |
 | `scripts/ui/hint_agent.gd`、`story/zh_TW/lycoris_lines.txt` | 提示 agent LYCORIS：選提示、「沒有新建議」台詞池 |
+| `scripts/ui/support_panel.gd`、`lycoris_mark.gd` | LYCORIS 的支援面板（右側滑出、蓋住檢視面板）、彼岸花 logo（向量；可用 `assets/brand/lycoris_logo.svg/png` 取代） |
 | `tools/key_portrait_bg.py` | 頭像圖去背（透明背景，讓角色可以探出六角形框） |
 
 ---
 
 ## 測試
 
-新增色盤回歸：`Godot --headless --path . -s res://tests/palette_test.gd`。逐一解析全部語意 token、檢查三主題正文／資料對比與狀態分離、驗證即時換色不改 Token／選項／卡位／草稿／插話，並實際送 F9、檢查設定後還原玩家偏好。
+新增色盤回歸：`Godot --headless --path . -s res://tests/palette_test.gd`。逐一解析全部語意 token、檢查三主題正文／資料對比與狀態分離、驗證即時換色不改 Token／選項／卡位／草稿／開著的 LYCORIS 支援面板，並實際送 F9、檢查設定後還原玩家偏好。
 視覺重截：`Godot --path . -s res://tests/screenshot_palettes.gd`（不能 headless）；三方向 × 六個主要狀態，加推薦方向的真實 hover／held press／focus／disabled／popup／檔案／不安／窄板子／02:13 等，31 張原尺寸 PNG＋一張三欄聯絡表在 `tests/screenshots/artdir/`，截圖與 logs 依專案既有規則不進 Git。
 
 ```
@@ -691,13 +708,13 @@ Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/file_vi
 #   卡片重量感（07）、音效分層（08）、目前的疑問 @question（09）、推論聚焦＋由推論解鎖（10）、最小 13px＋時間對比（12）、頭像探出框（P）（headless）
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/polish_test.gd
 # 2026-12 UI 審查截圖（會開視窗）：1920×1080／1280×720／900×700／520×760 各有 polish_chat（選項＋分組＋IRIS 探出框）、
-#   polish_lycoris（提示 agent 探出框）、polish_unlock（由推論解鎖）、polish_board（目前的疑問＋聚焦）、polish_calendar（時間軸 13px）
+#   polish_lycoris（提示 agent 的支援面板）、polish_unlock（由推論解鎖）、polish_board（目前的疑問＋聚焦）、polish_calendar（時間軸 13px）
 Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot_polish.gd
 # 推論板（連結→推論成功／失敗、卡片種類、紅線圖釘位置）、訊息層次、時鐘、減少動態、音效合成（headless）
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/board_test.gd
 # 推論板的真實滑鼠事件：點選、卡片拖到卡片、從 ○ 拉線、拖到空白處（headless）
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/board_drag_test.gd
-# 檢視面板：Token、工具列（標記／擷取／推論板）、線索／推論／檔案列的種類與數量徽章、空狀態、寬／中／窄版抽屜都放得下（headless）
+# 檢視面板：Token、工具列（標記／擷取／推論板／支援 Q）、線索／推論／檔案列的種類與數量徽章、空狀態、寬／中／窄版抽屜都放得下（headless）
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/inspector_test.gd
 # IRIS 區：思考不進對話紀錄、一次一句、逐字出現、點擊／Space／Enter 才往下走（▼、拖曳選字不算、E 標記不會往下走、推論板開著時 Enter 不算、F 自動往下走）、紀錄（H／頭像）、可標記、5 種視窗大小的版面（選項／對話／左欄／抽屜／擷取提示都不碰到 IRIS 區與凸出的頭像；文字留白；1280×720 對話紀錄放得下 ≥ 5 則泡泡）、
 #   閒置台詞與 iris_quiet、iris_idle.txt 格式、減少動態、iris_mood → 表情、換說話者、assets/iris/*.png 取代（headless）
@@ -707,15 +724,21 @@ Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/thought
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/session_thoughts_test.gd
 # 提示 agent：@hint 語法（工作階段欄、seen() 錨點、錯誤）、單一價錢、免費的「沒有新的」與重看（Token 不變、紀錄有標記）、
 #   錨點那則訊息出現前沒有提示／出現後才有、訊息還在出現時不給、只看正在看的工作階段（角色#N、已結束的工作階段）、台詞不連續重複、
-#   同一個頭像位置換成 LYCORIS（圖檔／顏色／名牌）、一句一句點、換回 IRIS 時 IRIS 等著的那句還在、Token 不足、章節結束時停用（headless）
+#   按鈕＝工具列第 4 格（Q、顯示 20）、支援面板（滑出到右欄同一個位置、logo 不是頭像、標題／對話名稱、×／Esc／Q 關閉、點／Space／Enter 一句一句、▼、
+#   -20 Token 在面板旁且不蓋選項）、IRIS 區完全不變（不換頭像、不換紅色、不進思考紀錄）、IRIS 等著的那句還在等、F9 換色、
+#   窄版（標題列按鈕、抽屜位置、停在選項上方、和抽屜互斥）、Token 不足、章節結束時停用並關閉（headless）
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/hint_test.gd
 # 左上角 logo：寬（標誌＋IRIS＋v2＋副標）／中（沒有副標）／窄（只有標誌、置中）、葉片不重疊、App 圖示存在（headless）
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/brand_test.gd
 # 提示 agent v2 與 logo 截圖（會開視窗）：hint2_none（沒有新的）、hint2_hint（提示）（1280×720、520×760）、
 #   brand／brand_zoom（1280×720、1024×720、520×760，左上角放大 3 倍）、brand_icon_256（App 圖示）
 Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot_hint2.gd
-# 2026-12 UX 修正截圖（會開視窗）：ux_thought_more（▼）、ux_popup_choice、ux_hint、ux_standby、ux_review（1280×720、520×760）、ux_hint_procedural
+# 2026-12 UX 修正截圖（會開視窗）：ux_thought_more（▼）、ux_popup_choice、ux_hint、ux_standby、ux_review（1280×720、520×760）
 Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot_uxfix.gd
+# LYCORIS 支援面板截圖（會開視窗）→ tests/screenshots/support/：support_<主題>_1280x720／520x760（三套主題，面板開著＋選項）、
+#   support_none_bloom（沒有新的）、support_tools_bloom（工具列：寬一列四格、1024×720 中版 2×2、窄版標題列）、
+#   support_logo_zoom_<主題>（標題帶放大 4 倍）、support_tile_zoom_bloom、support_mark_sizes（logo 16～128px）
+Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot_support.gd
 # 回饋提示：位置規則（上方→下方→兩側、限制在畫面內、避開、堆疊）、1280×720 與 520×760 實際操作：
 #   選項花費出現在點的選項上方且不蓋住任何選項、E 標記失敗出現在選取的文字旁、多個不重疊、1.5 秒後消失（headless）
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/popup_test.gd
@@ -726,7 +749,7 @@ Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot_capture
 # IRIS 區截圖（會開視窗）：1920×1080／1280×720／900×700／520×760 各有 iris_thought（思考＋選項）、iris_idle（閒置台詞）、
 #   iris_uneasy、iris_history、iris_capture；窄版另有 iris_drawer；1280×720 另有 iris_quiet、iris_alert（glitch）
 Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot_iris.gd
-# 程式畫的頭像：IRIS 與 LYCORIS 各 6 種表情（大／小；不用 assets 的圖）→ iris_portrait_states.png
+# 程式畫的頭像：IRIS 與（舊的、現在沒用到的）LYCORIS 各 6 種表情（大／小；不用 assets 的圖）→ iris_portrait_states.png
 Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/screenshot_portrait.gd
 # 狀態（presence）指令、陳立的狀態轉換、頭像與標題列不閃爍（90 個畫面不重畫）、IRIS 串流速度、音效檔取代（headless）
 Godot_v4.6.1-stable_win64_console.exe --headless --path . -s res://tests/presence_test.gd
@@ -758,12 +781,13 @@ Godot_v4.6.1-stable_win64_console.exe --path . -s res://tests/board_screenshot.g
   在 IRIS 區拖曳選取文字的手感；窄版很長的一行思考（超過 IRIS 區高度時要用滾輪捲）。
 - **字級與檢視面板**：實際螢幕上 16px 內文／18px 思考的閱讀感；工具列圖示在 HiDPI 下是否清楚；
   檔案列 hover 的感覺；線索很多（> 10 條）時面板捲動是否順手；英文介面（標籤較長）時工具按鈕是否放得下。
-- **提示 agent**：按鈕在 IRIS 區右上角是否容易找到、紅色是否太搶眼；20 Token 的價格；LYCORIS 的語氣（資深同事、乾的幽默）是否讀起來像一個人；
+- **提示 agent**：工具列的「支援 · 20」與 `Q` 是否容易找到；支援面板滑出（0.24 秒）的節奏、面板蓋住檢視面板會不會讓人找不到 Token／線索；
+  小彼岸花 logo 在實際螢幕上是否認得出來（16–22px）；20 Token 的價格；LYCORIS 的語氣（資深同事、乾的幽默）是否讀起來像一個人；
   「沒有新的」按太多次會不會煩；錨點時機（例如林以真的便條訊息一出現就能問）是否太早或太晚；一句一句點的節奏。
 - **Logo**：光圈標誌在實際螢幕（HiDPI／一般）上是否清楚、和 IRIS 頭像的花瓣是否搭；字標「IRIS」字距；工作列上的視窗圖示。
 - **回饋提示**：1.5 秒是否太快；在選項上方跳出時會不會擋到正在看的對話。
 - **2026-12 UI 審查**：選項的 hover／按下手感與「11 Token」欄是否好讀（窄版選項會換行比較多）；選項托盤的亮度；訊息分組後時間戳是否還夠用；
   推論板卡片拿起／放下／吸附的手感與 `card_drop`／`pin`／`success` 的聽感；聚焦 2.4 秒的長短；「目前的疑問」出現時的回饋提示會不會太搶；
-  頭像探出框的樣子（花瓣蓋過框線）在各種螢幕亮度下是否好看、LYCORIS 的花蕊是否太靠近左欄的快捷鍵說明。
+  頭像探出框的樣子（花瓣蓋過框線）在各種螢幕亮度下是否好看。
 - **擷取**：真實滑鼠拖曳框選的手感、十字游標；右鍵誤觸扣分是否太嚴（例如在訊息泡泡上隨手右鍵）；快門閃光與 `capture` 音效的感覺；
   HiDPI（縮放 ≠ 1）時截圖範圍是否對準。

@@ -82,8 +82,8 @@
           "references": ["persona-5-expressive-menu", "slay-the-spire-card-feedback"]
         }
       },
-      "boundaries": ["同一員工泡泡樣式，不按人分色；IRIS 已送回覆靠右，選項是草稿＋成本欄", "LYCORIS 在同位置換頭像／名牌及整個區域底色；提示常駐按鈕仍是調查角色", "uneasy/alert 以 6% 心情色混入原舞台，名牌／表情與文字傳達狀態；無 audit/token glitch", "軟木、紙卡、紅線與人物 PNG 不重染，原 status dot 顏色與形狀不變"],
-      "contrast": "palette_test checks all 36 semantic tokens; actual light/dark reading surfaces, human/IRIS bodies, costs, hover/pressed, logo/subtitle, LYCORIS stage/nameplate, uneasy/alert. Body/stamp/secondary minima: bloom 4.82:1, nightshift 5.26:1, risograph 5.08:1."
+      "boundaries": ["同一員工泡泡樣式，不按人分色；IRIS 已送回覆靠右，選項是草稿＋成本欄", "LYCORIS 不再借用 IRIS 區（2026-12-10）：右側滑出的支援面板（PANEL 內文＋LYCORIS_BG 標題帶＋LYCORIS 左緣，小彼岸花 logo、無頭像）蓋在右欄；「支援」工具方塊仍是調查角色", "uneasy/alert 以 6% 心情色混入原舞台，名牌／表情與文字傳達狀態；無 audit/token glitch", "軟木、紙卡、紅線與人物 PNG 不重染，原 status dot 顏色與形狀不變"],
+      "contrast": "palette_test checks all 36 semantic tokens; actual light/dark reading surfaces, human/IRIS bodies, costs, hover/pressed, logo/subtitle, LYCORIS support panel title/accent/context, uneasy/alert. Body/stamp/secondary minima: bloom 4.82:1, nightshift 5.26:1, risograph 5.08:1."
     },
     "icon_language": {"style": "outline", "stroke_or_weight": "既有 Glyph 家族與六片光圈標誌；幾何 trim 用同一組 token，不新增任意 Unicode 圖示", "perspective": "front-facing", "detail_level": "16px 工具／檔案圖示；窄欄保持標誌可讀"},
     "motion_tone": {"navigation": "既有 Motion.t 的簡短淡入；新增漆面與印刷細節完全靜態", "press": "同一幀改底色／取消投影，固定四邊與內距，不發生版面跳動", "panel": "既有淡入，R 立即到位；resize 中斷的短 popup 直接收起，避免舊錨點越界", "reward": "僅推論成立保留檯燈聚焦與既有成功音"},

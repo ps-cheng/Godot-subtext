@@ -6,7 +6,7 @@ extends SceneTree
 ##   08 sound layers, 09 current questions (@question: parser, open / answer,
 ##   board strip + record, inspector line, prologue sample), 10 focus after an
 ##   inference + 「由推論解鎖」 on first appearance, 12 minimum font size 13 +
-##   brighter times, P portrait art pops out (IRIS + LYCORIS).
+##   brighter times, P portrait art pops out (IRIS).
 ##   Godot_console.exe --headless --path . -s res://tests/polish_test.gd
 
 var fails := 0
@@ -256,18 +256,19 @@ func _run() -> void:
 	Prefs.reduce_motion = true
 	main._toggle_board()
 
-	# ---- P: the hint agent's art pops out too
+	# ---- P: IRIS's art pops out (LYCORIS no longer uses the portrait slot: it
+	# answers in its own side panel, see hint_test)
 	var tb: ThoughtBox = main.thought_box
-	tb.interject(HintAgent.SPEAKER, ["測試"], {})
 	await _frames(2)
-	check(tb.portrait.art_folder == HintAgent.ART_DIR and tb.portrait.pops_out(), "P: LYCORIS art is drawn unclipped above the frame (transparent PNG)")
-	var pr := Rect2(tb.portrait.position, tb.portrait.size)
-	var ov := IrisPortrait.overflow_rect(pr)
-	check(ov.position.y < pr.position.y and ov.end.y <= pr.position.y + pr.size.y * IrisPortrait.ART_CUT + 0.5, "P: overflow area: above the frame, down to the cut")
-	tb.end_interjection()
-	tb.portrait.pop_art = false
-	check(not tb.portrait.pops_out(), "P: pop_art = false -> clipped (old look)")
-	tb.portrait.pop_art = true
+	check(tb.portrait.shape == "iris" and tb.portrait.art_folder == "", "P: the IRIS zone portrait is IRIS only")
+	if tb.portrait.current_art() != null:
+		check(tb.portrait.pops_out(), "P: IRIS art is drawn unclipped above the frame (transparent PNG)")
+		var pr := Rect2(tb.portrait.position, tb.portrait.size)
+		var ov := IrisPortrait.overflow_rect(pr)
+		check(ov.position.y < pr.position.y and ov.end.y <= pr.position.y + pr.size.y * IrisPortrait.ART_CUT + 0.5, "P: overflow area: above the frame, down to the cut")
+		tb.portrait.pop_art = false
+		check(not tb.portrait.pops_out(), "P: pop_art = false -> clipped (old look)")
+		tb.portrait.pop_art = true
 
 	print("\nRESULT: %s" % ("OK" if fails == 0 else "%d failures" % fails))
 	quit(0 if fails == 0 else 1)

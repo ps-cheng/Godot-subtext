@@ -5,7 +5,7 @@ extends SceneTree
 ##                            lit tray), message groups, content-width bubbles,
 ##                            the IRIS portrait popping out of its frame
 ##   polish_unlock_<w>x<h>    a choice unlocked by a hypothesis (「由推論解鎖：…」)
-##   polish_lycoris_<w>x<h>   the hint agent LYCORIS in the IRIS zone (pop-out art)
+##   polish_lycoris_<w>x<h>   the hint agent LYCORIS in its side panel
 ##   polish_board_<w>x<h>     the board: 「目前的疑問」 + a new conclusion in focus
 ##   polish_calendar_<w>x<h>  the calendar (time axis at FS_XS, brighter times)
 ##   Godot_console.exe --path . -s res://tests/screenshot_polish.gd [-- only=1280]
@@ -80,13 +80,11 @@ func _run() -> void:
 			await main._add_message({"kind": "think", "speaker": "思考", "name": "思考", "text": t, "spans": [], "attrs": {}})
 		await main._scroll_to_bottom()
 		await _shot("polish_chat")
-		# LYCORIS (hint agent) in the same portrait slot
+		# LYCORIS (hint agent) in its side panel
 		main.request_hint()
 		await _frames(4)
 		await _shot("polish_lycoris")
-		while tb.is_interjecting():
-			tb.advance()
-			await _frames(1)
+		main.support.close()
 	# ---- a choice unlocked by a hypothesis + the board's question / focus
 	gs.add_clue("predecessor", {"kind": "msg", "who": "林以真", "when": "3/15（一）09:12"})
 	gs.add_clue("note_dont_ask", {"kind": "msg", "who": "林以真", "when": "3/15（一）09:12"})

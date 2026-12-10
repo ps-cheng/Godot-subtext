@@ -3,8 +3,9 @@ extends RefCounted
 ## The hint agent (working name LYCORIS, 彼岸花): an older company AI the
 ## player can ask about THE CONVERSATION BEING VIEWED. Spec: docs/機制構想.md
 ## 「提示 agent」, authoring: docs/寫作指南.md「提示」.
-##   - persistent button (ThoughtBox.hint_button, right of 「紀錄 H」); always
-##     clickable except while LYCORIS is speaking / the chapter-end overlay
+##   - persistent button: the 4th inspector tool tile 「支援 · 20」 (key Q;
+##     narrow: 「支援」 in the chat header next to 推論板 / 檢視); always
+##     clickable except while LYCORIS's panel is open / the chapter-end overlay
 ##   - ONE hint per @hint entry, one cost (GameState.HINT_COST):
 ##       @hint id | 工作階段[, …] | 條件 | 文字（\n＝換一句，最多 3 句）
 ##   - a hint belongs to sessions (角色id / 角色id#N) and is offered only for
@@ -21,8 +22,9 @@ extends RefCounted
 ##     all applicable ones bought -> the one bought LAST again, free (with a
 ##     「重述」 lead-in); none -> an in-character "nothing new" line, free
 ##   - the in-character lines: story/<lang>/lycoris_lines.txt (pick_line)
-##   - shown in the IRIS zone: ThoughtBox.interject(SPEAKER, lines) swaps the
-##     portrait / border / name plate to the agent, then back to IRIS
+##   - shown in its own side panel (SupportPanel: slides in from the right
+##     over the inspector column; small LycorisMark logo, no portrait). The
+##     IRIS zone is never used: it shows IRIS's own thoughts only.
 ## Character (do NOT reveal in play): secretly the v1 remnant. A senior AI
 ## colleague of IRIS («v2»): opinions, a short reason, dry humour, a bit
 ## old-fashioned and formal; habits from "the old days"; now and then an odd
@@ -31,9 +33,6 @@ extends RefCounted
 const SPEAKER := "lycoris"
 static var COLOR: Color:
 	get: return UITheme.LYCORIS
-## Optional art: <ART_DIR>/<state>.png (neutral, thinking, happy, …), else
-## the procedural placeholder (IrisPortrait shape "lycoris").
-const ART_DIR := "res://assets/agents/lycoris"
 ## Line pools (see the file's header). Kinds: none, wait, ended, replay, tokens.
 const LINES_FILE := "lycoris_lines.txt"
 const KINDS := ["none", "wait", "ended", "replay", "tokens"]
@@ -49,18 +48,6 @@ const FALLBACK := {
 var pools := {}       # kind -> [String]
 var errors: Array = []
 var _last := {}       # kind -> index of the last line picked (no repeats in a row)
-
-
-## Look of the agent for ThoughtBox.add_speaker().
-static func speaker_def() -> Dictionary:
-	return {
-		"name": "LYCORIS",
-		"head": TranslationServer.translate("UI_HINT_HEAD"),
-		"color": COLOR,
-		"shape": "lycoris",
-		"art": ART_DIR,
-		"sound": "think",
-	}
 
 
 ## True if hint `h` (parser defs.hints entry) belongs to the n-th session

@@ -1,7 +1,8 @@
 extends Control
 ## Main screen: sessions sidebar | chat | inspector (tokens, clues,
 ## hypotheses, files) + the inference board overlay (Tab), the IRIS zone
-## (ThoughtBox: full-width band at the bottom, portrait + thoughts; history H) and capture (擷取: right-click a hotspot / C + drag a box).
+## (ThoughtBox: full-width band at the bottom, portrait + thoughts; history H), capture (擷取: right-click a hotspot / C + drag a box)
+## and LYCORIS's support panel (SupportPanel: hints, slides in over the inspector; Q).
 ## Drives ChatRunner and renders what it requests.
 ## Responsive: see UITheme (breakpoints) and docs/UI說明.md.
 ## Motion: always through Motion.t(). Sound: through the Sfx autoload.
@@ -119,6 +120,9 @@ var _question_box: VBoxContainer   # inspector: compact 「目前的疑問」 li
 var _question_label: Label
 var _updating_questions := false
 var _hint_lines: HintAgent         # LYCORIS's in-character lines (lycoris_lines.txt), loaded on first use
+var support: SupportPanel          # LYCORIS's side panel (hints); over the inspector column / narrow drawer area
+var support_button: ToolTile       # inspector tool row: 「支援 · 20」 (Q)
+var support_toggle: Button         # narrow: chat header, next to 推論板 / 檢視
 
 
 func _ready() -> void:
@@ -135,6 +139,7 @@ func _ready() -> void:
 	SurfaceFinish.attach(%Header, "header")
 	_build_title_card()
 	_build_thought_box()
+	_build_support()
 	board = EvidenceBoard.new()
 	board.name = "Board"
 	add_child(board)
@@ -301,6 +306,8 @@ func _apply_layout(passes := 2) -> void:
 		inspector.size = Vector2(iw, zt)
 	toggle_row.visible = narrow
 	drawer_close.visible = narrow
+	# tool tiles: one row of four; MEDIUM's narrower column fits them 2 x 2
+	(%Tools as GridContainer).columns = 2 if mode == UITheme.Layout.MEDIUM else 4
 	_title_card.position = chat_panel.position
 	_title_card.size = chat_panel.size
 
@@ -323,6 +330,7 @@ func _apply_layout(passes := 2) -> void:
 	_header_avatar.diameter = m.avatar
 
 	_layout_iris_zone(g, narrow, side)
+	_layout_support()
 	_layout_file_viewer()
 	_refresh_inspector()
 	# Container minimum-size invalidation is deferred. Retry after reflow even
@@ -370,6 +378,8 @@ func _layout_file_viewer() -> void:
 func _set_drawer(open: bool) -> void:
 	var was := _drawer_open
 	_drawer_open = open and _mode == UITheme.Layout.NARROW
+	if _drawer_open and support != null:
+		support.close()   # same area: the drawer replaces the support panel
 	_apply_layout()
 	if _drawer_open and not was:
 		_fade_in(inspector)
@@ -404,7 +414,10 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo \
 			and event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER] \
 			and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
-		if _zone_keys_ok() and thought_box.can_advance():
+		if _zone_keys_ok() and support.is_open():
+			support.advance()   # LYCORIS's panel first; IRIS's waiting line keeps waiting
+			get_viewport().set_input_as_handled()
+		elif _zone_keys_ok() and thought_box.can_advance():
 			thought_box.advance()
 			get_viewport().set_input_as_handled()
 	# right-click = capture the hotspot under the cursor, unless it is on
@@ -462,6 +475,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_mark_selection()
 			KEY_H:
 				_toggle_thoughts()
+			KEY_Q:
+				toggle_support()
 			KEY_C:
 				toggle_capture_mode()
 			KEY_F:
@@ -485,6 +500,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					board.close()
 				elif file_viewer.visible:
 					_close_file()
+				elif support.is_open():
+					support.close()
 				elif _drawer_open:
 					_set_drawer(false)
 
@@ -509,6 +526,7 @@ func apply_palette(id: String, persist := true) -> void:
 	theme = _theme
 	(%Brand as BrandLogo).refresh_palette()
 	thought_box.refresh_palette()
+	support.refresh_palette()
 	capture.refresh_palette()
 	for child in choice_box.get_children():
 		if child is ChoiceButton and not child.is_queued_for_deletion():
@@ -727,9 +745,72 @@ func _view_session(entry: Dictionary) -> void:
 
 
 # ---------------------------------------------------------------- hint agent (LYCORIS)
-# Button: ThoughtBox.hint_button (IRIS zone head row). Data: @hint lines
-# (HintAgent.pick) + story/<lang>/lycoris_lines.txt (the "nothing new" lines).
-# Cost: GameState.HINT_COST (one hint, no tiers). Shown with ThoughtBox.interject().
+# Buttons: support_button (4th inspector tool tile 「支援 · 20」, key Q) and,
+# narrow, support_toggle (chat header). Data: @hint lines (HintAgent.pick) +
+# story/<lang>/lycoris_lines.txt (the "nothing new" lines). Cost:
+# GameState.HINT_COST (one hint, no tiers). Shown in LYCORIS's own side panel
+# (SupportPanel), never in the IRIS zone.
+
+func _build_support() -> void:
+	support = SupportPanel.new()
+	support.make_label = _make_thought_label
+	support.drop_label = _drop_markable
+	root_area.add_child(support)
+	# above the columns, the narrow drawer and its scrim; below the IRIS zone
+	# layer (its history panel opens over everything)
+	root_area.move_child(support, thought_box.get_index())
+	support.closed.connect(_refresh_hint)
+	support.close_button.tooltip_text = tr("UI_SUPPORT_CLOSE_TIP")
+	support_button = ToolTile.new()
+	support_button.name = "SupportButton"
+	support_button.glyph = "support"
+	support_button.key_hint = "Q"
+	support_button.focus_mode = Control.FOCUS_ALL
+	support_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	support_button.pressed.connect(request_hint)
+	%Tools.add_child(support_button)
+	support_toggle = Button.new()
+	support_toggle.name = "SupportToggle"
+	support_toggle.focus_mode = Control.FOCUS_ALL
+	support_toggle.pressed.connect(request_hint)
+	toggle_row.add_child(support_toggle)
+	toggle_row.move_child(support_toggle, 0)
+
+
+## The panel's rect: the inspector column (same rect); narrow: the drawer
+## area, ending above the choices so it never covers them.
+func _layout_support() -> void:
+	if support == null or not is_node_ready():
+		return
+	var r := Rect2(inspector.position, inspector.size)
+	if _mode == UITheme.Layout.NARROW:
+		var m := UITheme.metrics(_mode)
+		var dw := minf(float(m.inspector), size.x * 0.92)
+		r = Rect2(size.x - dw, 0.0, dw, inspector.size.y if inspector.size.y > 0.0 else size.y)
+		r.size.y = float(ThoughtBox.geometry(size, true).zone_top)
+		if _choices_shown():
+			var cr := choice_box.get_global_rect()
+			r.size.y = minf(r.size.y, cr.position.y - 8.0 - r.position.y)
+	support.place(r)
+
+
+## True when the open panel hides part of the chat (narrow).
+func support_covers_chat() -> bool:
+	return support != null and support.is_open() and _mode == UITheme.Layout.NARROW
+
+
+## The hint button the player sees: the tool tile, or (narrow) the header button.
+func hint_button() -> Button:
+	return support_toggle if _mode == UITheme.Layout.NARROW else support_button
+
+
+## Q: asks LYCORIS (like the button); closes the panel when it is open.
+func toggle_support() -> void:
+	if support.is_open():
+		support.close()
+		return
+	request_hint()
+
 
 ## The session the hint button is about: the one being viewed (else the live one).
 func _hint_session() -> Dictionary:
@@ -758,7 +839,7 @@ func hint_state() -> Dictionary:
 		st.ok = false
 		st.reason = "over"
 		return st
-	if thought_box != null and thought_box.is_interjecting():
+	if support != null and support.is_open():
 		st.ok = false
 		st.reason = "busy"
 		return st
@@ -784,7 +865,7 @@ func hint_state() -> Dictionary:
 
 
 func _refresh_hint() -> void:
-	if thought_box == null or not is_node_ready():
+	if support == null or not is_node_ready():
 		return
 	var st := hint_state()
 	var tip := tr("UI_HINT_TIP") % GameState.HINT_COST
@@ -793,10 +874,14 @@ func _refresh_hint() -> void:
 			tip = tr("UI_HINT_TIP_BUSY")
 		"over":
 			tip = tr("UI_HINT_TIP_OVER")
-	thought_box.set_hint_state(tr("UI_HINT_BTN") % GameState.HINT_COST, bool(st.ok), tip, UITheme.INVESTIGATION)
+	# investigation-tool look; LYCORIS red is reserved for the panel itself
+	for b: Button in [support_button, support_toggle]:
+		b.text = tr("UI_TOOL_SUPPORT") % GameState.HINT_COST
+		b.disabled = not bool(st.ok)
+		b.tooltip_text = tip
 
 
-## The hint button. LYCORIS always answers in the IRIS zone, about the viewed
+## The hint button / Q. LYCORIS always answers in its side panel, about the viewed
 ## conversation: a new hint (-HINT_COST, popup), a hint already bought again
 ## (free, with a lead-in line), or an in-character "nothing new" / "not
 ## enough tokens" line (free). Every press is logged (GameState.hint_log).
@@ -814,30 +899,36 @@ func request_hint() -> Dictionary:
 	var when := String(e.get("clock", ""))
 	var lines: Array = []
 	var head := tr("UI_HINT_HEAD")
-	var head_short := "LYCORIS"
+	var cost := 0
 	match String(st.kind):
 		"new":
-			var cost := GameState.log_hint("new", String(st.id), who, nth, when)
-			if cost > 0:
-				_toast("-%d Token" % cost, UITheme.TEXT, thought_box.hint_button)
+			cost = GameState.log_hint("new", String(st.id), who, nth, when)
 			lines = st.lines.duplicate()
 		"replay":
 			GameState.log_hint("replay", String(st.id), who, nth, when)
 			lines = [_hint_lines.pick_line("replay")] + st.lines
 			head = tr("UI_HINT_HEAD_REPLAY")
-			head_short = tr("UI_HINT_HEAD_REPLAY_SHORT")
 		"tokens":
 			GameState.log_hint("tokens", String(st.id), who, nth, when)
 			lines = [_hint_lines.pick_line("tokens", GameState.HINT_COST)]
 		_:
 			GameState.log_hint("none", "", who, nth, when)
 			lines = [_hint_lines.pick_line(String(st.pool))]
-	var meta := {"head": head, "head_short": head_short, "when": when}
+	var meta := {"head": head, "who": "LYCORIS", "when": when}
 	if not e.is_empty():
-		meta.session = "%s　%s" % [e.name, e.clock]
-		meta.stamp = _stamp(e)
-		meta.key = int(e.key)
-	thought_box.interject(HintAgent.SPEAKER, lines, meta)
+		var clock := String(e.get("clock", ""))
+		var hm := clock.substr(clock.rfind("）") + 1).strip_edges() if clock.contains("）") else clock
+		meta.context = tr("UI_SUPPORT_CONTEXT") % ("%s　%s" % [e.name, hm]).strip_edges()
+	if _drawer_open:
+		_set_drawer(false)
+	_layout_support()
+	support.open(lines, meta)
+	if cost > 0:
+		# just left of the panel's header (where the answer comes from): the
+		# panel's column, down to the window's bottom, is kept clear
+		var col := support.target_rect()
+		col.size.y = size.y - col.position.y
+		_toast_at("-%d Token" % cost, UITheme.TEXT, support.header_rect(), [col])
 	_refresh_hint()
 	return st
 
@@ -1318,10 +1409,6 @@ func _build_thought_box() -> void:
 	thought_box.mood = GameState.iris_mood
 	thought_box.quiet = GameState.iris_quiet
 	thought_box.return_live_requested.connect(func(): _view_session(_live))
-	# the hint agent (LYCORIS) speaks in the same slot; its button sits in the zone's head row
-	thought_box.add_speaker(HintAgent.SPEAKER, HintAgent.speaker_def())
-	thought_box.hint_requested.connect(request_hint)
-	thought_box.interjection_done.connect(_refresh_hint)
 	thought_box.history_toggled.connect(func(open):
 		if open:
 			if board.is_open():
@@ -1349,6 +1436,7 @@ func _sync_typing_row() -> void:
 	var has_choices := choice_box.get_children().any(func(c): return not c.is_queued_for_deletion())
 	typing_label.visible = not has_choices or typing_label.text != ""
 	_sync_tray()
+	_layout_support.call_deferred()   # narrow: the panel ends above the choices
 
 
 ## The tray behind the choices is lit only while choices are on screen
@@ -1698,6 +1786,8 @@ func toggle_capture_mode() -> void:
 	thought_box.close_history()
 	if _drawer_open:
 		_set_drawer(false)
+	if support_covers_chat():
+		support.close()   # narrow: the panel hides part of the chat
 	capture.begin()
 
 
@@ -1865,6 +1955,7 @@ func _refresh_inspector() -> void:
 	board_button.text = tr("UI_TOOL_BOARD")
 	board_button.tooltip_text = tr("UI_BOARD")
 	board_toggle.text = tr("UI_BOARD_TITLE")
+	_refresh_hint()   # the 「支援 · 20」 tile + narrow header button
 	_clear_now(clue_list)
 	for id in GameState.clues.keys():
 		var d := GameState.clue_def(id)
@@ -2105,6 +2196,8 @@ func _show_overlay(title: String, text: String, is_failure: bool) -> void:
 		board.close()
 	if thought_box != null:
 		thought_box.close_history()
+	if support != null:
+		support.close()
 	overlay.visible = true
 	_refresh_hint()
 	_fade_in(overlay, 0.4)

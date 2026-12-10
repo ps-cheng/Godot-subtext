@@ -94,27 +94,31 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Card"
 
-[node name="HBox" type="HBoxContainer" parent="Root/ChatPanel/VBox/Header"]
+[node name="Stack" type="VBoxContainer" parent="Root/ChatPanel/VBox/Header"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="HBox" type="HBoxContainer" parent="Root/ChatPanel/VBox/Header/Stack"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 14
 
-[node name="Info" type="VBoxContainer" parent="Root/ChatPanel/VBox/Header/HBox"]
+[node name="Info" type="VBoxContainer" parent="Root/ChatPanel/VBox/Header/Stack/HBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
 theme_override_constants/separation = 2
 
-[node name="NameRow" type="HBoxContainer" parent="Root/ChatPanel/VBox/Header/HBox/Info"]
+[node name="NameRow" type="HBoxContainer" parent="Root/ChatPanel/VBox/Header/Stack/HBox/Info"]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="HeaderName" type="Label" parent="Root/ChatPanel/VBox/Header/HBox/Info/NameRow"]
+[node name="HeaderName" type="Label" parent="Root/ChatPanel/VBox/Header/Stack/HBox/Info/NameRow"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Heading"
 
-[node name="HeaderMeta" type="Label" parent="Root/ChatPanel/VBox/Header/HBox/Info/NameRow"]
+[node name="HeaderMeta" type="Label" parent="Root/ChatPanel/VBox/Header/Stack/HBox/Info/NameRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -122,41 +126,41 @@ size_flags_vertical = 8
 theme_type_variation = &"Meta"
 text_overrun_behavior = 3
 
-[node name="HeaderChips" type="HFlowContainer" parent="Root/ChatPanel/VBox/Header/HBox/Info"]
+[node name="HeaderChips" type="HFlowContainer" parent="Root/ChatPanel/VBox/Header/Stack/HBox/Info"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/h_separation = 6
 theme_override_constants/v_separation = 4
 
-[node name="Right" type="VBoxContainer" parent="Root/ChatPanel/VBox/Header/HBox"]
+[node name="Right" type="VBoxContainer" parent="Root/ChatPanel/VBox/Header/Stack/HBox"]
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_constants/separation = 2
 
-[node name="HeaderClock" type="Label" parent="Root/ChatPanel/VBox/Header/HBox/Right"]
+[node name="HeaderClock" type="Label" parent="Root/ChatPanel/VBox/Header/Stack/HBox/Right"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"MonoLabel"
 horizontal_alignment = 2
 
-[node name="HeaderStatus" type="Label" parent="Root/ChatPanel/VBox/Header/HBox/Right"]
+[node name="HeaderStatus" type="Label" parent="Root/ChatPanel/VBox/Header/Stack/HBox/Right"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"MonoDim"
 horizontal_alignment = 2
 
-[node name="ToggleRow" type="HBoxContainer" parent="Root/ChatPanel/VBox/Header/HBox/Right"]
+[node name="ToggleRow" type="HBoxContainer" parent="Root/ChatPanel/VBox/Header/Stack"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_horizontal = 8
 theme_override_constants/separation = 6
 
-[node name="BoardToggle" type="Button" parent="Root/ChatPanel/VBox/Header/HBox/Right/ToggleRow"]
+[node name="BoardToggle" type="Button" parent="Root/ChatPanel/VBox/Header/Stack/ToggleRow"]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="DrawerToggle" type="Button" parent="Root/ChatPanel/VBox/Header/HBox/Right/ToggleRow"]
+[node name="DrawerToggle" type="Button" parent="Root/ChatPanel/VBox/Header/Stack/ToggleRow"]
 unique_name_in_owner = true
 layout_mode = 2
 
@@ -272,10 +276,12 @@ custom_minimum_size = Vector2(0, 4)
 layout_mode = 2
 show_percentage = false
 
-[node name="Tools" type="HBoxContainer" parent="Root/Inspector/InspectorScroll/Pad/VBox"]
+[node name="Tools" type="GridContainer" parent="Root/Inspector/InspectorScroll/Pad/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+columns = 4
 
 [node name="MarkButton" type="Button" parent="Root/Inspector/InspectorScroll/Pad/VBox/Tools"]
 unique_name_in_owner = true

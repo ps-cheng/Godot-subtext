@@ -71,9 +71,11 @@ UI_THOUGHT_LAST,最後的思考 %s,last thought %s
 UI_BRAND_SUB,維序醫療 內部助理,VERIS Medical · internal assistant
 UI_HINT_HEAD,LYCORIS · 支援助理,LYCORIS · support assistant
 UI_HINT_HEAD_REPLAY,LYCORIS · 支援助理　重述,LYCORIS · support assistant　again
-UI_HINT_HEAD_REPLAY_SHORT,LYCORIS　重述,LYCORIS　again
-UI_HINT_BTN,提示 · %d,Hint · %d
-UI_HINT_TIP,"請 LYCORIS 看看這段對話。有新的建議時 -%d Token；沒有新的、或重看說過的建議，不收費。","Ask LYCORIS about this conversation. A new suggestion costs %d tokens; nothing new, or one it already gave, is free."
+UI_SUPPORT_CONTEXT,這段對話：%s,This conversation: %s
+UI_SUPPORT_NEXT,點一下／Space：下一句,Click / Space: next
+UI_SUPPORT_DONE,點一下／Space：關閉,Click / Space: close
+UI_SUPPORT_CLOSE_TIP,關閉支援面板（Esc）,Close the support panel (Esc)
+UI_HINT_TIP,"請 LYCORIS 看看這段對話（Q）。有新的建議時 -%d Token；沒有新的、或重看說過的建議，不收費。","Ask LYCORIS about this conversation (Q). A new suggestion costs %d tokens; nothing new, or one it already gave, is free."
 UI_HINT_TIP_OVER,這一章已經結束。,The chapter is over.
 UI_HINT_TIP_BUSY,LYCORIS 正在回覆。,LYCORIS is replying.
 UI_THOUGHT_LIVE_WAITING,● 進行中的工作階段有新的思考 · 點一下返回,● New thought in the live session · click to return
@@ -89,6 +91,7 @@ TOAST_CAPTURE_DUP,已經擷取過了。,Already captured.
 UI_TOOL_MARK,標記,Mark
 UI_TOOL_CAPTURE,擷取,Capture
 UI_TOOL_BOARD,推論板,Board
+UI_TOOL_SUPPORT,支援 · %d,Help · %d
 UI_PERM_NONE,無需權限,No permission needed
 UI_FILE_OPENED,✓ 已開啟（再次開啟免費）,✓ Opened (reopening is free)
 UI_CHOICE_COST,%d Token,%d tokens

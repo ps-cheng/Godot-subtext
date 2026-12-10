@@ -47,8 +47,10 @@ func _run() -> void:
 			check(contrast(UITheme.resolve(role), UITheme.RAISED_HI) >= 4.5, "%s %s on brightest control" % [id, role])
 		check(contrast(UITheme.CLUE_FG, UITheme.CLUE_BG) >= 4.5, "%s clue highlight" % id)
 		var lycoris_bg := UITheme.resolve("LYCORIS_BG")
-		check(contrast(UITheme.LYCORIS, lycoris_bg.blend(Color(UITheme.LYCORIS, 0.1))) >= 4.5, "%s actual LYCORIS nameplate" % id)
-		check(contrast(UITheme.TEXT.lerp(UITheme.LYCORIS, 0.22), lycoris_bg) >= 4.5, "%s LYCORIS body" % id)
+		# the support panel: title on the header band, accent / body ink on PANEL
+		check(contrast(UITheme.LYCORIS, lycoris_bg) >= 4.5, "%s LYCORIS panel title on its header band" % id)
+		check(contrast(UITheme.LYCORIS, UITheme.PANEL) >= 4.5, "%s LYCORIS accent (›, ▼) on the panel body" % id)
+		check(contrast(UITheme.TEXT_DIM, lycoris_bg) >= 4.5, "%s panel context line on the header band" % id)
 		for color_ in [UITheme.WARNING, UITheme.DANGER]:
 			var mood_bg := UITheme.REASONING.lerp(color_, 0.06)
 			check(contrast(theme_.get_color("default_color", UITheme.V_THOUGHT), mood_bg) >= 4.5, "%s uneasy/alert thought" % id)
@@ -89,7 +91,7 @@ func _run() -> void:
 		guard += 1
 		await process_frame
 	check(guard < 4000, "reached live choices")
-	check(main.thought_box.hint_button.focus_mode == Control.FOCUS_ALL, "hint has an explicit keyboard focus target")
+	check(main.support_button.focus_mode == Control.FOCUS_ALL and main.support.close_button.focus_mode == Control.FOCUS_ALL, "hint tile + panel close have explicit keyboard focus targets")
 	main._fast = false
 	gs.add_clue("predecessor")
 	gs.add_clue("report_policy")
@@ -105,7 +107,7 @@ func _run() -> void:
 	var tokens: int = gs.tokens()
 	var choices: Array = main.choice_box.get_children()
 	main.show_file("公司檔案", "type: text\n\n需要核對的資料")
-	main.thought_box.interject(HintAgent.SPEAKER, ["先核對來源。"])
+	main.support.open(["先核對來源。"])
 	var entries: int = main.thought_box.entries.size()
 	for id in UITheme.PALETTE_IDS:
 		main.apply_palette(id, false)
@@ -115,13 +117,10 @@ func _run() -> void:
 		check(main.board.is_selected("predecessor"), "switch preserves draft")
 		check(main.choice_box.get_children() == choices, "switch preserves choices and callbacks")
 		check(main.file_viewer.visible, "switch preserves open file")
-		check(main.thought_box.is_interjecting() and main.thought_box.entries.size() == entries, "switch doesn't replay LYCORIS")
-		check(main.thought_box.portrait.color == UITheme.LYCORIS, "active LYCORIS repaints")
-		check(main.thought_box.hint_button.get_theme_color("font_color") != UITheme.LYCORIS, "persistent hint button isn't LYCORIS red")
-		main.thought_box.end_interjection()
-		check(main.thought_box.portrait.color == UITheme.ACCENT, "IRIS restores current palette")
-		main.thought_box.interject(HintAgent.SPEAKER, ["先核對來源。"])
-		entries = main.thought_box.entries.size()
+		check(main.support.is_open() and main.support.shown_texts() == ["先核對來源。"] and main.thought_box.entries.size() == entries, "switch doesn't replay LYCORIS")
+		check((main.support.get_theme_stylebox("panel") as StyleBoxFlat).border_color == UITheme.LYCORIS and main.support.title.get_theme_color("font_color") == UITheme.LYCORIS, "open LYCORIS panel repaints")
+		check(main.thought_box.portrait.color == UITheme.ACCENT, "IRIS zone keeps IRIS's colour while LYCORIS answers")
+		check(main.support_button.get_theme_color("font_color") != UITheme.LYCORIS, "persistent hint tile isn't LYCORIS red")
 	# Real F9 event is consumed before GUI (also works with overlays).
 	var before := UITheme.palette_id
 	var event := InputEventKey.new()
