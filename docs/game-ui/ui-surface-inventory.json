@@ -5,7 +5,7 @@
     "confirm": ["left click", "Enter/Space on focused control; IRIS waiting thought takes priority"],
     "cancel": ["Escape; closes capture, history, board, file, drawer in order", "right click cancels capture"],
     "pause": ["No real-time simulation or pause menu"],
-    "navigate": ["pointer", "scroll wheel", "existing Godot focus navigation; Tab reserved for board", "Ctrl +/-/0 UI zoom"]
+    "navigate": ["pointer", "scroll wheel", "existing Godot focus navigation; Tab reserved for board", "Ctrl +/-/0 UI zoom", "F9 循環主題（在 GUI 前處理、包含覆蓋層；不改故事／草稿／卡位，記住設定）"]
   },
   "state_defaults": {
     "camera": "none — fixed text UI",

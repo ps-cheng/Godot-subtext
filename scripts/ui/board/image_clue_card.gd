@@ -81,7 +81,7 @@ func _draw_paper(_r: Rect2) -> void:
 	if photo == null:
 		return
 	var pr := Rect2(photo.position + photo.get_parent().position, photo.size)
-	draw_rect(pr.grow(1.0), Color("0d0f12"))
+	draw_rect(pr.grow(1.0), BoardStyle.PHOTO_WELL)
 	if photo.texture == null:
 		draw_line(pr.position, pr.end, Color(1, 1, 1, 0.12), 1.0, true)
 		draw_line(Vector2(pr.position.x, pr.end.y), Vector2(pr.end.x, pr.position.y), Color(1, 1, 1, 0.12), 1.0, true)

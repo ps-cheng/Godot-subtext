@@ -123,6 +123,7 @@ var _hint_lines: HintAgent         # LYCORIS's in-character lines (lycoris_lines
 
 func _ready() -> void:
 	Prefs.load_prefs()
+	UITheme.set_palette(Prefs.palette)
 	_theme = UITheme.build()
 	theme = _theme
 	_header_avatar = Avatar.new()
@@ -384,7 +385,12 @@ func _input(event: InputEvent) -> void:
 		_ptr_ms = Time.get_ticks_msec()
 	elif event is InputEventKey and event.pressed:
 		_key_ms = Time.get_ticks_msec()
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB \
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F9:
+		var next := (UITheme.PALETTE_IDS.find(UITheme.palette_id) + 1) % UITheme.PALETTE_IDS.size()
+		apply_palette(UITheme.PALETTE_IDS[next])
+		_toast("介面主題：" + UITheme.palette_name(), UITheme.BRAND, _speed_hint_or_null())
+		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB \
 			and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 		if overlay.visible:
 			return
@@ -485,6 +491,41 @@ func _unhandled_input(event: InputEvent) -> void:
 func _speed_hint_or_null():
 	var sh: Control = %SpeedHint
 	return sh if sh.is_visible_in_tree() else null
+
+
+## Repaint existing surfaces in place: no scene reload, story advancement,
+## board-card replacement or choice callbacks. Layout/input/state stay owned
+## by their original components. Tests/captures may opt out of persistence.
+func apply_palette(id: String, persist := true) -> void:
+	UITheme.set_palette(id)
+	if persist:
+		Prefs.palette = UITheme.palette_id
+		Prefs.save_prefs()
+	_theme = UITheme.build()
+	UITheme.apply_layout(_theme, maxi(_mode, 0))
+	theme = _theme
+	(%Brand as BrandLogo).refresh_palette()
+	thought_box.refresh_palette()
+	capture.refresh_palette()
+	for child in choice_box.get_children():
+		if child is ChoiceButton and not child.is_queued_for_deletion():
+			child.refresh_palette()
+	for label in _markable:
+		if is_instance_valid(label):
+			_render_text(label)
+	if is_instance_valid(_caret_body):
+		var plain: String = _caret_body.get_meta("plain", "")
+		_caret_body.text = _iris_text(plain, plain.length(), _blink_on)
+	(_title_card.get_child(0) as ColorRect).color = Color(UITheme.BG, 0.96)
+	file_title.add_theme_color_override("font_color", UITheme.BRAND)
+	_tc_name.add_theme_color_override("font_color", UITheme.BRAND)
+	$Bg.color = UITheme.BG
+	_refresh_header()
+	popups.clear()
+	_refresh_inspector()
+	# Procedural drawing reads semantic getters on each redraw.
+	for control in find_children("*", "Control", true, false):
+		control.queue_redraw()
 
 
 func _set_zoom(z: float) -> void:
@@ -748,7 +789,7 @@ func _refresh_hint() -> void:
 			tip = tr("UI_HINT_TIP_BUSY")
 		"over":
 			tip = tr("UI_HINT_TIP_OVER")
-	thought_box.set_hint_state(tr("UI_HINT_BTN") % GameState.HINT_COST, bool(st.ok), tip, HintAgent.COLOR)
+	thought_box.set_hint_state(tr("UI_HINT_BTN") % GameState.HINT_COST, bool(st.ok), tip, UITheme.INVESTIGATION)
 
 
 ## The hint button. LYCORIS always answers in the IRIS zone, about the viewed
@@ -899,6 +940,7 @@ func _build_title_card() -> void:
 	_tc_date.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tc_name = Label.new()
 	_tc_name.theme_type_variation = UITheme.V_NARRATIVE   # narrative title: weight + spacing
+	_tc_name.add_theme_color_override("font_color", UITheme.BRAND)
 	_tc_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tc_role = Label.new()
 	_tc_role.theme_type_variation = UITheme.V_META
@@ -926,7 +968,7 @@ func _refresh_header() -> void:
 	header_meta.text = ch.role
 	header_clock.text = e.clock
 	header_status.text = _presence_text(e)
-	header_status.add_theme_color_override("font_color", UITheme.presence_color(pres.state))
+	header_status.add_theme_color_override("font_color", UITheme.presence_text_color(pres.state))
 	# chips: rebuilt only when the permission list changed (no re-layout otherwise)
 	var perms: Array = e.perms
 	if _chips_shown is Array and _chips_shown == perms:
@@ -1434,15 +1476,15 @@ func _on_choices(options: Array) -> void:
 	var any_affordable := false
 	for i in options.size():
 		var o: Dictionary = options[i]
-		# ◆ cyan = unlocked by deduction (clue / hypothesis / file)
-		# ■ yellow = unlocked by a permission, with the permission named at the end
+		# ◆ investigation paper = unlocked by deduction (clue / hypothesis / file)
+		# ■ permission gold = unlocked by permission, with its name at the end
 		# Conditions on hidden stats (trust etc.) are not marked.
 		var prefix := ""
 		var suffix := ""
 		var color = null
 		if o.deduction:
 			prefix = "◆ "
-			color = UITheme.ACCENT
+			color = UITheme.INVESTIGATION
 		elif o.perms.size() > 0:
 			prefix = "■ "
 			color = UITheme.PERM
@@ -1577,7 +1619,7 @@ func _mark_selection() -> void:
 		_toast(tr("TOAST_MARK_DUP"), UITheme.TEXT, lbl)
 		return
 	Sfx.clue()
-	_toast(tr("TOAST_CLUE") % GameState.clue_def(best.id).name, UITheme.ACCENT, lbl)
+	_toast(tr("TOAST_CLUE") % GameState.clue_def(best.id).name, UITheme.INVESTIGATION, lbl)
 	for l in _markable:
 		if is_instance_valid(l):
 			_render_text(l)
@@ -1610,7 +1652,8 @@ func _render_text(lbl: RichTextLabel) -> void:
 			out = "[right]%s[/right]" % out
 		"center":
 			out = "[center]%s[/center]" % out
-	lbl.text = out
+	if lbl.text != out:
+		lbl.text = out
 
 
 static func _esc(s: String) -> String:
@@ -1743,7 +1786,7 @@ func _award(hits: Array, shot: Rect2, cost: int) -> void:
 	var msg := tr("TOAST_CAPTURE_OK") % "、".join(names)
 	if cost > 0:
 		msg += "（-%d Token）" % cost
-	_toast_at(msg, UITheme.ACCENT, _popup_box(shot))
+	_toast_at(msg, UITheme.SUCCESS, _popup_box(shot))
 	for l in _markable:
 		if is_instance_valid(l):
 			_render_text(l)
@@ -1879,7 +1922,7 @@ func _on_question_changed(id: String, state: String) -> void:
 	if q.is_empty():
 		return
 	var key := "TOAST_QUESTION_OPEN" if state == "open" else "TOAST_QUESTION_SOLVED"
-	_toast_at(tr(key) % String(q.text), UITheme.ACCENT, _question_anchor())
+	_toast_at(tr(key) % String(q.text), UITheme.INVESTIGATION, _question_anchor())
 
 
 ## Where question feedback appears: the inspector line, else under the header.
@@ -1943,7 +1986,7 @@ func _run_infer(ids: Array) -> Dictionary:
 	var r := GameState.try_hypothesis(ids)
 	match r.result:
 		"ok":
-			_toast(tr("TOAST_HYP_OK") % GameState.hypothesis_def(r.id).name, UITheme.ACCENT)
+			_toast(tr("TOAST_HYP_OK") % GameState.hypothesis_def(r.id).name, UITheme.SUCCESS)
 			Sfx.success()
 		"known":
 			_toast(tr("TOAST_HYP_KNOWN"))
@@ -2026,10 +2069,13 @@ func _close_file() -> void:
 
 func _style_static() -> void:
 	typing_label.text = ""
+	file_title.add_theme_color_override("font_color", UITheme.BRAND)
 	chat_panel.theme_type_variation = UITheme.V_SURFACE
 	sidebar.theme_type_variation = UITheme.V_SESSION_RAIL
 	inspector.theme_type_variation = UITheme.V_INSPECTOR_RAIL
+	$Bg.color = UITheme.BG
 	%SpeedHint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	%SpeedHint.text = tr(%SpeedHint.text) + "\nF9  介面主題"
 	for section: Control in [%CluesTitle.get_parent(), %HypTitle.get_parent(), %FilesTitle.get_parent()]:
 		_style_section_band(section)
 
@@ -2046,7 +2092,7 @@ func _style_section_band(section: Control) -> void:
 func _show_overlay(title: String, text: String, is_failure: bool) -> void:
 	overlay_title.text = title
 	overlay_title.theme_type_variation = UITheme.V_NARRATIVE_XL   # chapter title: heavy, widely spaced
-	overlay_title.add_theme_color_override("font_color", UITheme.WARN if is_failure else UITheme.ACCENT)
+	overlay_title.add_theme_color_override("font_color", UITheme.DANGER if is_failure else UITheme.BRAND)
 	overlay_text.text = text
 	if board != null:
 		board.close()

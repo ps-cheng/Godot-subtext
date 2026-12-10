@@ -150,7 +150,7 @@ func _tape_label(text: String, baseline: Vector2) -> void:
 	var tw := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var r := Rect2(baseline.x - 8.0, baseline.y - fs - 3.0, tw + 16.0, fs + 9.0)
 	draw_rect(Rect2(r.position + Vector2(1, 2), r.size), Color(0, 0, 0, 0.35))
-	draw_rect(r, Color(0.80, 0.77, 0.67, 0.88))
+	draw_rect(r, BoardStyle.TAPE)
 	# ragged torn ends
 	for i in 4:
 		var y := r.position.y + (i + 0.5) * r.size.y / 4.0

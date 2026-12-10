@@ -29,7 +29,7 @@ func _ready() -> void:
 func _draw() -> void:
 	var dm := get_draw_mode()
 	var hot := dm == DRAW_HOVER or dm == DRAW_PRESSED or dm == DRAW_HOVER_PRESSED
-	var c := UITheme.ACCENT if hot else Color(UITheme.ACCENT, 0.75).lerp(UITheme.TEXT, 0.35)
+	var c := UITheme.SELECTION if hot else UITheme.INVESTIGATION
 	if disabled:
 		c = UITheme.TEXT_DIM
 	Glyph.paint(self, glyph, Rect2(INSET, INSET - 1.0, ICON_PX, ICON_PX), c)
@@ -38,4 +38,4 @@ func _draw() -> void:
 		var fs := UITheme.FS_XS
 		var w := f.get_string_size(key_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var y := INSET - 1.0 + (ICON_PX + f.get_ascent(fs) - f.get_descent(fs)) * 0.5
-		draw_string(f, Vector2(size.x - INSET - w, y), key_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UITheme.TEXT_DIM, 0.9 if hot else 0.7))
+		draw_string(f, Vector2(size.x - INSET - w, y), key_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.STAMP if hot else UITheme.TEXT_DIM)

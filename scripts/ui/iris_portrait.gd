@@ -51,7 +51,8 @@ static var art_dir := "res://assets/iris"
 
 # ---- palette of the mascot (colourful on purpose; the UI stays cold)
 const INK := Color("151022")          # outline
-const BG_A := Color("0f1d24")         # inside the hexagon
+static var BG_A: Color:
+	get: return UITheme.AI_BUBBLE    # equipment, not illustration pigment
 const BG_B := Color("15303a")         # flat disc behind the head
 const PETAL := Color("8b5cf6")        # front petals (falls)
 const PETAL_SH := Color("5b34b8")
@@ -71,6 +72,8 @@ const JACKET := Color("2f6fdb")
 const JACKET_SH := Color("214fa3")
 const LANYARD := Color("ff6b5a")
 const BLUSH := Color("ff8fb1")
+const GLITCH_A := Color("ff3df2", 0.55)
+const GLITCH_B := Color("3dfcff", 0.55)
 # ---- LYCORIS (hint agent): spider lily head, old charcoal suit, no leaves
 const LY_BG := Color("26141a")
 const LY_PETAL := Color("d8434e")
@@ -563,7 +566,7 @@ func _draw_glitch_bars(r: Rect2, hexp: PackedVector2Array) -> void:
 	for i in 4:
 		var y := rng.randf_range(0.1, 0.9) * r.size.y
 		var bar := PackedVector2Array([Vector2(0, y), Vector2(r.size.x, y), Vector2(r.size.x, y + 2.0 + rng.randf() * 3.0), Vector2(0, y + 2.0 + rng.randf() * 3.0)])
-		var col := Color("ff3df2", 0.55) if i % 2 == 0 else Color("3dfcff", 0.55)
+		var col := GLITCH_A if i % 2 == 0 else GLITCH_B
 		for m in Geometry2D.intersect_polygons(hexp, bar):
 			draw_colored_polygon(m, col)
 

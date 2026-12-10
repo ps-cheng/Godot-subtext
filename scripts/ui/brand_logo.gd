@@ -57,7 +57,7 @@ func _ready() -> void:
 	wordmark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wordmark.add_theme_font_override("font", UITheme.narrative(800, 4))
 	wordmark.add_theme_font_size_override("font_size", UITheme.FS_L)
-	wordmark.add_theme_color_override("font_color", Color("e6edf2"))
+	wordmark.add_theme_color_override("font_color", UITheme.ACCENT)
 	wordmark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(wordmark)
 	badge = PanelContainer.new()
@@ -87,7 +87,20 @@ func _ready() -> void:
 	subtitle.theme_type_variation = UITheme.V_CAPTION
 	subtitle.add_theme_font_override("font", UITheme.narrative(500, 1))
 	_text_box.add_child(subtitle)
+	refresh_palette()
 	set_mode(UITheme.Layout.WIDE)
+
+
+func refresh_palette() -> void:
+	if mark is BrandMark:
+		mark.color = UITheme.ACCENT
+	wordmark.add_theme_color_override("font_color", UITheme.ACCENT)
+	badge.get_child(0).add_theme_color_override("font_color", UITheme.ACCENT)
+	var sb := badge.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
+	sb.bg_color = Color(UITheme.ACCENT_DIM, 0.45)
+	sb.border_color = Color(UITheme.ACCENT, 0.55)
+	badge.add_theme_stylebox_override("panel", sb)
+	subtitle.add_theme_color_override("font_color", UITheme.BRAND)
 
 
 ## The swappable logo file (svg first, then png), or null.

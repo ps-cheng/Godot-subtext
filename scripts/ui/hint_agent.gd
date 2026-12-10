@@ -29,7 +29,8 @@ extends RefCounted
 ## detail (a timestamp from 3/5). Its hints are always right.
 
 const SPEAKER := "lycoris"
-const COLOR := Color("d8434e")          # spider-lily red
+static var COLOR: Color:
+	get: return UITheme.LYCORIS
 ## Optional art: <ART_DIR>/<state>.png (neutral, thinking, happy, …), else
 ## the procedural placeholder (IrisPortrait shape "lycoris").
 const ART_DIR := "res://assets/agents/lycoris"

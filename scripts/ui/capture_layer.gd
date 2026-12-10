@@ -12,7 +12,7 @@ extends Control
 signal rect_chosen(rect: Rect2)
 signal cancelled
 
-const DIM := Color(0, 0, 0, 0.32)
+const DIM := Color(UITheme.INK, 0.32)
 
 var active := false
 var dragging := false
@@ -48,11 +48,11 @@ func _init() -> void:
 	_hint.visible = false
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(UITheme.BG, 0.92)
-	sb.border_color = UITheme.ACCENT_DIM
+	sb.border_color = UITheme.INVESTIGATION
 	sb.set_border_width_all(1)
 	sb.set_content_margin_all(8)
 	_hint.add_theme_stylebox_override("normal", sb)
-	_hint.add_theme_color_override("font_color", UITheme.ACCENT)
+	_hint.add_theme_color_override("font_color", UITheme.INVESTIGATION)
 	add_child(_hint)
 	_cost = Label.new()
 	_cost.theme_type_variation = UITheme.V_MONO
@@ -63,6 +63,20 @@ func _init() -> void:
 	cb.set_content_margin_all(4)
 	_cost.add_theme_stylebox_override("normal", cb)
 	add_child(_cost)
+
+
+func refresh_palette() -> void:
+	var sb := _hint.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
+	sb.bg_color = Color(UITheme.BG, 0.92)
+	sb.border_color = UITheme.INVESTIGATION
+	_hint.add_theme_stylebox_override("normal", sb)
+	_hint.add_theme_color_override("font_color", UITheme.INVESTIGATION)
+	var cb := _cost.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
+	cb.bg_color = Color(UITheme.BG, 0.9)
+	_cost.add_theme_stylebox_override("normal", cb)
+	if dragging:
+		_update_cost()
+	queue_redraw()
 
 
 func begin() -> void:
@@ -163,7 +177,7 @@ func _update_cost() -> void:
 			_cost.add_theme_color_override("font_color", UITheme.WARN)
 		else:
 			_cost.text = tr("UI_CAPTURE_COST") % [p.cost, p.fraction * 100.0]
-			_cost.add_theme_color_override("font_color", UITheme.ACCENT)
+			_cost.add_theme_color_override("font_color", UITheme.INVESTIGATION)
 		_cost.size = Vector2.ZERO
 		var cs := _cost.get_combined_minimum_size()
 		var pos := r.end + Vector2(6, 6)
@@ -212,14 +226,14 @@ func _draw() -> void:
 			draw_rect(Rect2(0, r.position.y, r.position.x, r.size.y), DIM)
 			draw_rect(Rect2(r.end.x, r.position.y, size.x - r.end.x, r.size.y), DIM)
 			var over := CaptureRules.is_oversize(r, size)
-			var col := UITheme.WARN if over else UITheme.ACCENT
+			var col := UITheme.DANGER if over else UITheme.SELECTION
 			draw_rect(r, Color(col, 0.10 if not over else 0.16))
 			draw_rect(r, Color(col, 0.9), false, 1.5)
 			_brackets(r, col, 12.0, 3.0)
 		else:
 			draw_rect(vp, Color(DIM, DIM.a * 0.6))
 	if _flash > 0.0 and _flash_rect.has_area():
-		var c := Color(1, 1, 1) if _flash_ok else UITheme.WARN
+		var c := UITheme.LIGHT if _flash_ok else UITheme.WARN
 		draw_rect(Rect2(Vector2.ZERO, size), Color(c, 0.10 * _flash))
 		draw_rect(_flash_rect, Color(c, 0.55 * _flash))
 		# brackets close in on the captured rect (a lens focusing)

@@ -39,7 +39,7 @@ func pop(text: String, col: Color, anchor: Rect2, avoid: Array = []) -> Control:
 	p.name = "Popup"
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("0e1316", 0.96)
+	sb.bg_color = Color(UITheme.BG, 0.96)
 	sb.border_color = Color(col, 0.85)
 	sb.border_width_left = 3
 	sb.set_border_width(SIDE_TOP, 1)

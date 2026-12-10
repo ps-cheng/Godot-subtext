@@ -5,36 +5,142 @@ extends RefCounted
 
 # ---------------------------------------------------------------- palette
 
-const BG := Color("0c0e11")
-const PANEL := Color("13161b")
-const PANEL_2 := Color("1a1e24")
-const LINE := Color("262b33")
-const TEXT := Color("c9ced6")
-const TEXT_DIM := Color("6b7480")
-const ACCENT := Color("6fd3e0")      # IRIS / cold cyan
-const ACCENT_DIM := Color("2c5a61")
-const WARN := Color("e05a5a")
-const PERM := Color("e0c36f")       # permission-unlocked options
-const HUMAN_BUBBLE := Color("1d2128")
-const AI_BUBBLE := Color("10272b")
-const CLUE_BG := Color("6fd3e0", 0.22)
-const CLUE_FG := Color("bff3fa")
-## Text players compare (timestamps, sources, calendar times): brighter than
-## TEXT_DIM so it reads at FS_XS (contrast >= 4.5 : 1 on PANEL / BG).
-const STAMP := Color("98a1ac")
+## Layer 1: named primitive ramps. Columns are 企業/夜班/檔案, not meanings.
+## Layer 2: ROLES maps meanings to ramps; component styles below consume roles.
+const PALETTE_IDS := ["corporate", "neon", "archive"]
+const PALETTE_NAMES := ["企業明亮", "霓虹夜班", "紙本檔案"]
+const DEFAULT_PALETTE := "corporate"
+const PRIMITIVES := {
+	"void": ["10151d", "10101e", "111a1d"],
+	"slate_950": ["19212c", "1b1930", "1c282c"],
+	"slate_900": ["252e3b", "29233e", "29383b"],
+	"slate_850": ["2d3947", "332946", "324144"],
+	"slate_800": ["344353", "3c304f", "3c494b"],
+	"slate_750": ["3c4b5b", "443555", "465151"],
+	"slate_600": ["65748a", "79658e", "73817e"],
+	"slate_700": ["49576b", "514260", "505f5c"],
+	"cream_050": ["f5f0e7", "f6efff", "f4efdf"],
+	"stone_200": ["d7cec2", "d4c9e5", "d9d3bf"],
+	"stone_300": ["beb8b1", "beb2d0", "c1c3b3"],
+	"sand_800": ["40332e", "403039", "413c30"],
+	"cyan_300": ["7cdeea", "69e7f2", "91d8dc"],
+	"cyan_900": ["15343e", "12323e", "203b40"],
+	"cyan_700": ["2b626e", "216171", "386167"],
+	"coral_300": ["ffad82", "8cf0c6", "e9b597"],
+	"amber_200": ["f2d29b", "ffd49c", "e7ce99"],
+	"amber_900": ["51422d", "4d3a36", "51472f"],
+	"lavender_300": ["d5baff", "e0b5ff", "c4c6ff"],
+	"blue_300": ["9ebeff", "a7afff", "a7c9df"],
+	"green_300": ["99e0af", "b8ed8c", "b6d7a7"],
+	"gold_300": ["ffe078", "f9ed89", "f5dda0"],
+	"peach_300": ["ffa79f", "ffb49a", "f3b5a8"],
+	"rose_400": ["ff7c94", "ff819f", "ffa0b2"],
+}
+const ROLES := {
+	"BG": "void", "SURFACE": "void", "PANEL": "slate_950", "PANEL_2": "slate_900",
+	"SESSION_RAIL": "slate_900", "INSPECTOR_RAIL": "slate_850", "HEADER": "slate_800",
+	"SECTION_BAND": "slate_800", "RAISED": "slate_800", "RAISED_HI": "slate_750",
+	"TRAY": "slate_850", "FRAME": "slate_600", "LINE": "slate_700",
+	"TEXT": "cream_050", "TEXT_DIM": "stone_300", "STAMP": "stone_200",
+	"ACCENT": "cyan_300", "ACCENT_DIM": "cyan_700", "AI_BUBBLE": "cyan_900",
+	"REASONING": "cyan_900", "HUMAN_BUBBLE": "sand_800",
+	"BRAND": "coral_300", "INVESTIGATION": "amber_200", "INVESTIGATION_BG": "amber_900",
+	"FOCUS": "lavender_300", "SELECTION": "blue_300", "SUCCESS": "green_300",
+	"WARNING": "gold_300", "DANGER": "peach_300", "DISABLED": "stone_300",
+	"LYCORIS": "rose_400", "PERM": "gold_300", "WARN": "peach_300",
+	"CLUE_FG": "amber_200", "CLUE_BG": "amber_900",
+}
+static var palette_id := DEFAULT_PALETTE
 
-# ---- lightness layers (same palette, only lighter / darker): the reading
-# surface is darkest, rails a step up, things you can operate float above.
-const SURFACE := BG                         # recessed transcript
-const SESSION_RAIL := Color("181e26")        # navigation equipment, depth 1
-const INSPECTOR_RAIL := Color("202832")      # evidence equipment, depth 2
-const HEADER := Color("28333f")              # caller identity plate
-const REASONING := Color("182730")           # private channel, full-width band
-const FRAME := Color("465362")               # structural rim (not an action accent)
-const SECTION_BAND := Color("2a3541")        # inset section identity strips
-const RAISED := Color("303c49")              # draft decisions, above their tray
-const RAISED_HI := Color("3b4b5b")
-const TRAY := Color("25313d")
+static func resolve(role: String, palette := "") -> Color:
+	assert(ROLES.has(role), "Unknown semantic color: " + role)
+	var index := PALETTE_IDS.find(palette_id if palette == "" else palette)
+	assert(index >= 0, "Unknown palette: " + palette)
+	return Color(PRIMITIVES[ROLES[role]][index])
+
+static func set_palette(id: String) -> void:
+	palette_id = id if PALETTE_IDS.has(id) else DEFAULT_PALETTE
+
+static func palette_name() -> String:
+	return PALETTE_NAMES[PALETTE_IDS.find(palette_id)]
+
+# Compatibility names are semantic getters, never cached colors. ACCENT is
+# exclusively IRIS; new components should name BRAND / INVESTIGATION / states.
+static var BG: Color:
+	get: return resolve("BG")
+static var PANEL: Color:
+	get: return resolve("PANEL")
+static var PANEL_2: Color:
+	get: return resolve("PANEL_2")
+static var LINE: Color:
+	get: return resolve("LINE")
+static var TEXT: Color:
+	get: return resolve("TEXT")
+static var TEXT_DIM: Color:
+	get: return resolve("TEXT_DIM")
+static var STAMP: Color:
+	get: return resolve("STAMP")
+static var ACCENT: Color:
+	get: return resolve("ACCENT")
+static var ACCENT_DIM: Color:
+	get: return resolve("ACCENT_DIM")
+static var WARN: Color:
+	get: return resolve("DANGER")
+static var PERM: Color:
+	get: return resolve("PERM")
+static var HUMAN_BUBBLE: Color:
+	get: return resolve("HUMAN_BUBBLE")
+static var AI_BUBBLE: Color:
+	get: return resolve("AI_BUBBLE")
+static var CLUE_BG: Color:
+	get: return resolve("CLUE_BG")
+static var CLUE_FG: Color:
+	get: return resolve("CLUE_FG")
+static var SURFACE: Color:
+	get: return resolve("SURFACE")
+static var SESSION_RAIL: Color:
+	get: return resolve("SESSION_RAIL")
+static var INSPECTOR_RAIL: Color:
+	get: return resolve("INSPECTOR_RAIL")
+static var HEADER: Color:
+	get: return resolve("HEADER")
+static var REASONING: Color:
+	get: return resolve("REASONING")
+static var FRAME: Color:
+	get: return resolve("FRAME")
+static var SECTION_BAND: Color:
+	get: return resolve("SECTION_BAND")
+static var RAISED: Color:
+	get: return resolve("RAISED")
+static var RAISED_HI: Color:
+	get: return resolve("RAISED_HI")
+static var TRAY: Color:
+	get: return resolve("TRAY")
+static var BRAND: Color:
+	get: return resolve("BRAND")
+static var INVESTIGATION: Color:
+	get: return resolve("INVESTIGATION")
+static var INVESTIGATION_BG: Color:
+	get: return resolve("INVESTIGATION_BG")
+static var FOCUS: Color:
+	get: return resolve("FOCUS")
+static var SELECTION: Color:
+	get: return resolve("SELECTION")
+static var SUCCESS: Color:
+	get: return resolve("SUCCESS")
+static var WARNING: Color:
+	get: return resolve("WARNING")
+static var DANGER: Color:
+	get: return resolve("DANGER")
+static var DISABLED: Color:
+	get: return resolve("DISABLED")
+static var LYCORIS: Color:
+	get: return resolve("LYCORIS")
+
+# Achromatic rendering primitives (not theme roles): opacity is component-owned.
+const INK := Color.BLACK
+const LIGHT := Color.WHITE
+const CLEAR := Color.TRANSPARENT
 const COLUMN_SEAM := 6                       # dark physical gap, not another border
 const CHAT_PAD := 14
 const SCROLL_LANE := 12                      # stable clearance, even before overflow
@@ -64,6 +170,16 @@ static func presence_color(state: String) -> Color:
 			return PRESENCE_DND
 		_:
 			return PRESENCE_OFFLINE
+
+## Presence DOTS retain their fixed familiar colors. Status TEXT is brighter
+## on equipment rails; the written status/shape continues to carry meaning.
+static func presence_text_color(state: String) -> Color:
+	match state:
+		"online": return SUCCESS
+		"idle": return WARNING
+		"dnd": return DANGER
+		_: return STAMP
+
 
 # ---------------------------------------------------------------- fonts
 # ONE place for fonts. To swap a font: drop the file into assets/fonts/ and
@@ -238,6 +354,7 @@ const V_BUBBLE_AI := &"BubbleAI"       # PanelContainer
 const V_BUBBLE_HUMAN := &"BubbleHuman" # PanelContainer
 const V_ROW_AI := &"RowAI"             # MarginContainer (bubble row, aligned right)
 const V_ROW_HUMAN := &"RowHuman"       # MarginContainer (bubble row, aligned left)
+const V_BOARD_PANEL := &"BoardPanel"
 const V_FILE_PANEL := &"FilePanel"     # PanelContainer
 const V_DRAWER := &"Drawer"            # PanelContainer
 const V_OVERLAY := &"OverlayPanel"     # PanelContainer
@@ -277,9 +394,9 @@ const V_BADGE_LABEL := &"BadgeLabel"   # Label: the count (XS mono accent)
 const V_TOKEN_VALUE := &"TokenValue"   # Label: token meter number (L mono accent bold)
 const V_TOOL := &"Tool"                # Button: tool tile (glyph + key + short label)
 const V_LIST_ITEM := &"ListItem"       # Label: clue / file name (M)
-const V_HYP_ROW := &"HypRow"           # PanelContainer: hypothesis (cyan left rule)
+const V_HYP_ROW := &"HypRow"           # PanelContainer: hypothesis (investigation left rule)
 const V_HYP_MARK := &"HypMark"         # Label: the ◆ before a hypothesis
-const V_HYP_ITEM := &"HypItem"         # Label: hypothesis name (M, cyan-tinted)
+const V_HYP_ITEM := &"HypItem"         # Label: hypothesis name (M, investigation paper)
 const V_FILE_ROW := &"FileRow"         # Button: clickable file row (flat, hover tint)
 const V_FILE_COST := &"FileCost"       # Label: a file's token cost, right-aligned (S mono)
 const V_EMPTY := &"Empty"              # Label: 「（無）」 empty state (XS, dimmer)
@@ -315,7 +432,7 @@ static func build() -> Theme:
 
 	t.set_color("font_color", "Label", TEXT)
 	t.set_color("default_color", "RichTextLabel", TEXT)
-	t.set_color("selection_color", "RichTextLabel", Color(ACCENT, 0.35))
+	t.set_color("selection_color", "RichTextLabel", Color(SELECTION, 0.35))
 	t.set_font("normal_font", "RichTextLabel", sans())
 	t.set_font("bold_font", "RichTextLabel", sans(WEIGHT_BOLD))
 	t.set_font("mono_font", "RichTextLabel", mono())
@@ -327,8 +444,8 @@ static func build() -> Theme:
 	t.set_stylebox("panel", "Panel", box(PANEL, 0))
 
 	t.set_stylebox("normal", "Button", _raised(box(PANEL_2, 4, LINE, 10)))
-	t.set_stylebox("hover", "Button", _raised(box(Color("20262e"), 4, ACCENT_DIM, 10)))
-	t.set_stylebox("pressed", "Button", box(ACCENT_DIM, 4, ACCENT, 10))
+	t.set_stylebox("hover", "Button", _raised(box(HEADER, 4, FRAME, 10)))
+	t.set_stylebox("pressed", "Button", box(PANEL_2, 4, SELECTION, 10))
 	t.set_stylebox("disabled", "Button", box(PANEL, 4, LINE, 10))
 	t.set_stylebox("focus", "Button", _focus_box())
 	t.set_color("font_color", "Button", TEXT)
@@ -337,13 +454,13 @@ static func build() -> Theme:
 	t.set_color("font_disabled_color", "Button", TEXT_DIM)
 
 	var bar_bg := box(PANEL_2, 2, Color(0, 0, 0, 0), 0)
-	var bar_fg := box(ACCENT, 2, Color(0, 0, 0, 0), 0)
+	var bar_fg := box(SUCCESS, 2, Color(0, 0, 0, 0), 0)
 	t.set_stylebox("background", "ProgressBar", bar_bg)
 	t.set_stylebox("fill", "ProgressBar", bar_fg)
 	t.set_font_size("font_size", "ProgressBar", 1)
 	t.set_color("font_color", "ProgressBar", Color(0, 0, 0, 0))
 
-	# scrollbars: thin, dim, cyan when grabbed
+	# scrollbars: thin, dim, selection blue when grabbed
 	for sb_type in ["VScrollBar", "HScrollBar"]:
 		var track := StyleBoxEmpty.new()
 		track.content_margin_left = 3
@@ -352,9 +469,9 @@ static func build() -> Theme:
 		track.content_margin_bottom = 3
 		t.set_stylebox("scroll", sb_type, track)
 		t.set_stylebox("scroll_focus", sb_type, track)
-		t.set_stylebox("grabber", sb_type, box(Color("2f3640"), 3, Color(0, 0, 0, 0), 0))
-		t.set_stylebox("grabber_highlight", sb_type, box(Color("3d4652"), 3, Color(0, 0, 0, 0), 0))
-		t.set_stylebox("grabber_pressed", sb_type, box(ACCENT_DIM, 3, Color(0, 0, 0, 0), 0))
+		t.set_stylebox("grabber", sb_type, box(FRAME, 3, Color(0, 0, 0, 0), 0))
+		t.set_stylebox("grabber_highlight", sb_type, box(STAMP, 3, Color(0, 0, 0, 0), 0))
+		t.set_stylebox("grabber_pressed", sb_type, box(SELECTION, 3, Color(0, 0, 0, 0), 0))
 
 	var sep := StyleBoxLine.new()
 	sep.color = LINE
@@ -365,29 +482,29 @@ static func build() -> Theme:
 	_label_var(t, V_CAPTION, FS_XS, TEXT_DIM)
 	_label_var(t, V_META, FS_S, TEXT_DIM)
 	_label_var(t, V_SECTION, FS_XS, STAMP, true, WEIGHT_BOLD)
-	_label_var(t, V_TITLE, FS_XL, ACCENT, false, WEIGHT_BOLD)
-	_label_var(t, V_TITLE_MONO, FS_XL, ACCENT, true, WEIGHT_BOLD)
+	_label_var(t, V_TITLE, FS_XL, BRAND, false, WEIGHT_BOLD)
+	_label_var(t, V_TITLE_MONO, FS_XL, BRAND, true, WEIGHT_BOLD)
 	_label_var(t, V_HEADING, FS_L, TEXT, false, WEIGHT_BOLD)
 	_label_var(t, V_BRAND, FS_L, ACCENT, true, WEIGHT_BOLD)
 	_label_var(t, V_BRAND_SMALL, FS_S, ACCENT, true, WEIGHT_BOLD)
 	_label_var(t, V_MONO, FS_S, TEXT, true)
 	_label_var(t, V_MONO_DIM, FS_XS, TEXT_DIM, true)
-	_label_var(t, V_THINK, FS_S, Color(ACCENT, 0.75), true)
+	_label_var(t, V_THINK, FS_S, ACCENT, true)
 	_label_var(t, V_SYS, FS_XS, TEXT_DIM, true)
-	_label_var(t, V_BUBBLE_NAME, FS_XS, TEXT_DIM)
+	_label_var(t, V_BUBBLE_NAME, FS_XS, STAMP)
 	_label_var(t, V_BUBBLE_NAME_AI, FS_XS, ACCENT, true)
 	_label_var(t, V_CHIP_LABEL, FS_XS, TEXT, true)
 	_label_var(t, V_STAMP, FS_XS, STAMP, true)
-	_label_var(t, V_QUESTION_TAG, FS_XS, Color(ACCENT, 0.85), true, WEIGHT_BOLD)
+	_label_var(t, V_QUESTION_TAG, FS_XS, INVESTIGATION, true, WEIGHT_BOLD)
 	t.set_type_variation(V_NARRATIVE, "Label")
 	t.set_font("font", V_NARRATIVE, narrative(800, 2))
 	t.set_font_size("font_size", V_NARRATIVE, FS_L)
-	t.set_color("font_color", V_NARRATIVE, Color("e8ecf1"))
+	t.set_color("font_color", V_NARRATIVE, INVESTIGATION)
 	t.set_constant("line_spacing", V_NARRATIVE, 6)
 	t.set_type_variation(V_NARRATIVE_XL, "Label")
 	t.set_font("font", V_NARRATIVE_XL, narrative(800, 6))
 	t.set_font_size("font_size", V_NARRATIVE_XL, FS_XL)
-	t.set_color("font_color", V_NARRATIVE_XL, ACCENT)
+	t.set_color("font_color", V_NARRATIVE_XL, BRAND)
 
 	# ---- panel variations
 	_panel_var(t, V_CHIP_PANEL, box(PANEL_2, 10, LINE, 8))
@@ -398,12 +515,13 @@ static func build() -> Theme:
 	_panel_var(t, V_CARD, card)
 	_panel_var(t, V_BUBBLE_AI, box(AI_BUBBLE, 8, Color(ACCENT, 0.25), 12))
 	_panel_var(t, V_BUBBLE_HUMAN, box(HUMAN_BUBBLE, 8, Color(0, 0, 0, 0), 12))
-	_panel_var(t, V_FILE_PANEL, box(PANEL_2, 6, ACCENT_DIM, 18))
+	_panel_var(t, V_BOARD_PANEL, box(PANEL_2, 6, INVESTIGATION, 18))
+	_panel_var(t, V_FILE_PANEL, box(PANEL_2, 6, BRAND, 18))
 	_panel_var(t, V_DRAWER, _rail_box(INSPECTOR_RAIL, true))
 	_panel_var(t, V_OVERLAY, box(Color(BG, 0.96), 0))
-	_panel_var(t, V_CAL_EVENT, box(Color(ACCENT_DIM, 0.55), 4, ACCENT_DIM, 5))
-	_panel_var(t, V_CAL_HEAD, box(PANEL, 0, LINE, 4))
-	_panel_var(t, V_TABLE_HEAD, box(PANEL, 0, LINE, 8))
+	_panel_var(t, V_CAL_EVENT, box(PANEL_2, 4, BRAND, 5))
+	_panel_var(t, V_CAL_HEAD, box(PANEL, 0, BRAND, 4))
+	_panel_var(t, V_TABLE_HEAD, box(PANEL, 0, BRAND, 8))
 	_panel_var(t, V_TABLE_CELL, box(Color(0, 0, 0, 0), 0, LINE, 8))
 	_panel_var(t, V_SURFACE, box(SURFACE, 0, Color(0, 0, 0, 0), CHAT_PAD))
 	_panel_var(t, V_SESSION_RAIL, _rail_box(SESSION_RAIL, false))
@@ -412,7 +530,7 @@ static func build() -> Theme:
 	t.set_type_variation(V_SESSION, "Button")
 	t.set_stylebox("normal", V_SESSION, box(SESSION_RAIL, 3, LINE, 10))
 	t.set_stylebox("hover", V_SESSION, box(HEADER, 3, FRAME, 10))
-	var selected := box(HEADER, 3, FRAME, 10)
+	var selected := box(HEADER, 3, SELECTION, 10)
 	selected.border_width_left = 3
 	t.set_stylebox("pressed", V_SESSION, selected)
 	t.set_stylebox("hover_pressed", V_SESSION, selected)
@@ -427,7 +545,7 @@ static func build() -> Theme:
 	t.set_font_size("normal_font_size", V_TEXT_IRIS, FS_M)
 	t.set_font("bold_font", V_TEXT_IRIS, mono(WEIGHT_BOLD))
 	t.set_font_size("bold_font_size", V_TEXT_IRIS, FS_M)
-	t.set_color("default_color", V_TEXT_IRIS, TEXT)
+	t.set_color("default_color", V_TEXT_IRIS, TEXT.lerp(ACCENT, 0.35))
 
 	# ---- IRIS zone (scripts/ui/thought_box.gd)
 	t.set_type_variation(V_TEXT_THINK, "RichTextLabel")
@@ -442,7 +560,7 @@ static func build() -> Theme:
 	t.set_color("default_color", V_THOUGHT, TEXT.lerp(ACCENT, 0.22))
 	t.set_constant("line_separation", V_THOUGHT, 4)
 	_label_var(t, V_THOUGHT_PREFIX, FS_M, ACCENT, true, WEIGHT_BOLD)
-	_label_var(t, V_IDLE, FS_M, Color(TEXT_DIM, 0.85))
+	_label_var(t, V_IDLE, FS_M, TEXT_DIM)
 	t.set_type_variation(V_LINK, "Button")
 	t.set_font("font", V_LINK, mono())
 	t.set_font_size("font_size", V_LINK, FS_XS)
@@ -459,33 +577,33 @@ static func build() -> Theme:
 
 	# ---- inspector: section bands identify groups; data rows remain unboxed
 	_label_var(t, V_INSP_HEAD, FS_S, TEXT.lerp(TEXT_DIM, 0.15), false, WEIGHT_BOLD)
-	var badge := box(Color(ACCENT_DIM, 0.35), 8, Color(0, 0, 0, 0), 7)
+	var badge := box(PANEL, 8, Color(0, 0, 0, 0), 7)
 	badge.content_margin_top = 0
 	badge.content_margin_bottom = 1
 	_panel_var(t, V_BADGE, badge)
-	_label_var(t, V_BADGE_LABEL, FS_XS, ACCENT, true)
-	_label_var(t, V_TOKEN_VALUE, FS_L, ACCENT, true, WEIGHT_BOLD)
+	_label_var(t, V_BADGE_LABEL, FS_XS, INVESTIGATION, true)
+	_label_var(t, V_TOKEN_VALUE, FS_L, SUCCESS, true, WEIGHT_BOLD)
 	_label_var(t, V_LIST_ITEM, FS_M, TEXT)
-	_label_var(t, V_HYP_MARK, FS_S, ACCENT, true)
-	_label_var(t, V_HYP_ITEM, FS_M, TEXT.lerp(ACCENT, 0.45))
+	_label_var(t, V_HYP_MARK, FS_S, INVESTIGATION, true)
+	_label_var(t, V_HYP_ITEM, FS_M, INVESTIGATION)
 	t.set_font("font", V_HYP_ITEM, narrative(600, 1))   # conclusions read as narrative titles
 	_label_var(t, V_FILE_COST, FS_S, TEXT.lerp(TEXT_DIM, 0.3), true)
-	_label_var(t, V_EMPTY, FS_XS, Color(TEXT_DIM, 0.75))
-	_panel_var(t, V_HYP_ROW, _rule_box(Color(ACCENT, 0.06), ACCENT, 2, 9))
+	_label_var(t, V_EMPTY, FS_XS, TEXT_DIM)
+	_panel_var(t, V_HYP_ROW, _rule_box(PANEL, INVESTIGATION, 2, 9))
 	t.set_type_variation(V_TOOL, "Button")
 	t.set_font_size("font_size", V_TOOL, FS_S)
 	t.set_color("font_color", V_TOOL, TEXT.lerp(TEXT_DIM, 0.2))
 	t.set_color("font_hover_color", V_TOOL, Color.WHITE)
 	t.set_color("font_pressed_color", V_TOOL, Color.WHITE)
-	t.set_stylebox("normal", V_TOOL, _tool_box(Color("161a20"), LINE))
-	t.set_stylebox("hover", V_TOOL, _tool_box(Color("1b2229"), ACCENT_DIM))
-	t.set_stylebox("pressed", V_TOOL, _tool_box(Color(ACCENT_DIM, 0.6), ACCENT))
+	t.set_stylebox("normal", V_TOOL, _tool_box(PANEL, LINE))
+	t.set_stylebox("hover", V_TOOL, _tool_box(HEADER, INVESTIGATION))
+	t.set_stylebox("pressed", V_TOOL, _tool_box(PANEL_2, SELECTION))
 	t.set_stylebox("disabled", V_TOOL, _tool_box(PANEL, LINE))
 	t.set_stylebox("focus", V_TOOL, _focus_box())
 	t.set_type_variation(V_FILE_ROW, "Button")
 	var fr_n := _rule_box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 2, 8)
-	var fr_h := _rule_box(Color("1a2027"), ACCENT_DIM, 2, 8)
-	var fr_p := _rule_box(Color(ACCENT_DIM, 0.45), ACCENT, 2, 8)
+	var fr_h := _rule_box(HEADER, BRAND, 2, 8)
+	var fr_p := _rule_box(PANEL_2, SELECTION, 2, 8)
 	for s in [fr_n, fr_h, fr_p]:
 		s.content_margin_top = 7
 		s.content_margin_bottom = 7
@@ -506,18 +624,19 @@ static func build() -> Theme:
 	t.set_color("font_hover_color", V_CANDIDATE, Color.WHITE)
 	t.set_color("font_pressed_color", V_CANDIDATE, Color.WHITE)
 	t.set_color("font_focus_color", V_CANDIDATE, Color.WHITE)
-	t.set_color("font_disabled_color", V_CANDIDATE, Color(TEXT_DIM, 0.8))
-	t.set_stylebox("normal", V_CANDIDATE, _choice_box(RAISED, Color("38414d"), true))
-	t.set_stylebox("hover", V_CANDIDATE, _choice_box(RAISED_HI, Color(ACCENT, 0.8), true))
-	t.set_stylebox("pressed", V_CANDIDATE, _choice_box(Color(ACCENT_DIM, 0.7), ACCENT, false))
-	t.set_stylebox("hover_pressed", V_CANDIDATE, _choice_box(Color(ACCENT_DIM, 0.7), ACCENT, false))
+	t.set_color("font_disabled_color", V_CANDIDATE, DISABLED)
+	t.set_stylebox("normal", V_CANDIDATE, _choice_box(RAISED, FRAME, true))
+	t.set_stylebox("hover", V_CANDIDATE, _choice_box(RAISED_HI, SELECTION, true))
+	t.set_stylebox("pressed", V_CANDIDATE, _choice_box(PANEL_2, SELECTION, false))
+	t.set_stylebox("hover_pressed", V_CANDIDATE, _choice_box(PANEL_2, SELECTION, false))
 	t.set_stylebox("disabled", V_CANDIDATE, _choice_box(Color(BG, 0.7), LINE, false))
-	var cfocus := _choice_box(Color(0, 0, 0, 0), Color(ACCENT, 0.55), false)
+	var cfocus := _choice_box(CLEAR, FOCUS, false)
 	cfocus.draw_center = false
+	cfocus.set_border_width_all(2)
 	t.set_stylebox("focus", V_CANDIDATE, cfocus)
 	# Costs remain comparison-critical even on the brighter hovered draft.
 	_label_var(t, V_CHOICE_COST, FS_S, TEXT, true)
-	_label_var(t, V_CHOICE_TAG, FS_XS, ACCENT, false, WEIGHT_BOLD)
+	_label_var(t, V_CHOICE_TAG, FS_XS, INVESTIGATION, false, WEIGHT_BOLD)
 	_label_var(t, V_CHOICE_HEAD, FS_XS, STAMP, true)
 	t.set_type_variation(V_CHOICE_TRAY, "Panel")
 	var tray := box(TRAY, 4, FRAME, 0)
@@ -533,9 +652,9 @@ static func build() -> Theme:
 
 	# ---- evidence board
 	_panel_var(t, V_BCARD, box(PANEL_2, 4, LINE, 8))
-	_panel_var(t, V_BCARD_SEL, box(PANEL_2.lerp(ACCENT_DIM, 0.45), 4, ACCENT, 8))
-	_panel_var(t, V_BCARD_HYP, box(AI_BUBBLE, 4, ACCENT_DIM, 8))
-	_panel_var(t, V_BCARD_HYP_SEL, box(AI_BUBBLE.lerp(ACCENT_DIM, 0.6), 4, ACCENT, 8))
+	_panel_var(t, V_BCARD_SEL, box(PANEL_2, 4, SELECTION, 8))
+	_panel_var(t, V_BCARD_HYP, box(INVESTIGATION_BG, 4, INVESTIGATION, 8))
+	_panel_var(t, V_BCARD_HYP_SEL, box(INVESTIGATION_BG, 4, SELECTION, 8))
 	_panel_var(t, V_BCARD_BAD, box(PANEL_2.lerp(WARN, 0.25), 4, WARN, 8))
 	_panel_var(t, V_BOARD_CANVAS, box(BG, 2, LINE, 0))
 
@@ -599,7 +718,7 @@ static func _rail_box(fill: Color, right_rail: bool) -> StyleBoxFlat:
 
 
 static func _focus_box() -> StyleBoxFlat:
-	var s := box(Color.TRANSPARENT, 4, ACCENT, 0)
+	var s := box(CLEAR, 4, FOCUS, 0)
 	s.draw_center = false
 	s.set_border_width_all(2)
 	return s

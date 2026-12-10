@@ -100,7 +100,8 @@ const MORE_BLINK := 0.5
 const MORE_MARK := "▼"
 ## Standby (an ended session with no review): frame / plate colour and the
 ## portrait's dimming.
-const STANDBY_COLOR := Color("6b7480")
+static var STANDBY_COLOR: Color:
+	get: return UITheme.DISABLED
 const STANDBY_DIM := Color(0.55, 0.58, 0.64)
 const THOUGHT_HOLD := 18.0
 const IDLE_MIN := 20.0
@@ -108,15 +109,14 @@ const IDLE_MAX := 40.0
 const IDLE_FILE := "iris_idle.txt"
 const QUIET_TEXT := "……"
 const HISTORY_MAX_W := 520.0
-const ZONE_BG := UITheme.REASONING
+static var ZONE_BG: Color:
+	get: return UITheme.REASONING
 ## IRIS mood -> accent colour of the zone border, portrait frame and name
 ## plate. Names are also validated by ChatRunner.IRIS_MOODS (keep in sync).
-const MOODS := {
-	"calm": Color("6fd3e0"),     # default: cold cyan
-	"cold": Color("9fb8cc"),     # colder, almost grey
-	"uneasy": Color("d9b45f"),   # amber
-	"alert": Color("e05a5a"),    # red
-}
+static var MOODS: Dictionary:
+	get:
+		return {"calm": UITheme.ACCENT, "cold": UITheme.STAMP,
+			"uneasy": UITheme.WARNING, "alert": UITheme.DANGER}
 ## IRIS mood -> portrait state (IrisPortrait.STATES).
 const MOOD_FACE := {"calm": "neutral", "cold": "neutral", "uneasy": "uneasy", "alert": "glitch"}
 
@@ -319,7 +319,7 @@ func _build() -> void:
 	hint_button.theme_type_variation = UITheme.V_LINK
 	hint_button.pressed.connect(func(): hint_requested.emit())
 	_head.add_child(hint_button)
-	set_hint_state(tr("UI_HINT_BTN") % 20, false, tr("UI_HINT_TIP_OVER"), Color("d8434e"))
+	set_hint_state(tr("UI_HINT_BTN") % 20, false, tr("UI_HINT_TIP_OVER"), UITheme.INVESTIGATION)
 
 	bubble = ScrollContainer.new()
 	bubble.name = "Lines"
@@ -476,11 +476,25 @@ func color(id := "") -> Color:
 	return speakers.get(id, {}).get("color", UITheme.PERM)
 
 
+func refresh_palette() -> void:
+	if speakers.has(HintAgent.SPEAKER):
+		speakers[HintAgent.SPEAKER].color = UITheme.LYCORIS
+	_apply_mood()
+	if is_instance_valid(_inter_label):
+		_inter_label.add_theme_color_override("default_color", UITheme.TEXT.lerp(color(_inter_by), 0.22))
+	# Repaint prefixes without replaying/recording the line or changing reveal.
+	for pre in find_children("*", "Label", true, false):
+		if pre.theme_type_variation == UITheme.V_THOUGHT_PREFIX:
+			pre.add_theme_color_override("font_color", color(_inter_by) if is_interjecting() and _inter_box.is_ancestor_of(pre) else color(IRIS))
+	if history.visible:
+		_rebuild_history()
+
+
 func _apply_mood() -> void:
 	if bubble == null:
 		return
 	speakers[IRIS].color = color(IRIS)
-	history.add_theme_stylebox_override("panel", _box(Color("0d1215"), Color(color(IRIS), 0.5), 14))
+	history.add_theme_stylebox_override("panel", _box(UITheme.PANEL, Color(color(IRIS), 0.5), 14))
 	_history_title.add_theme_color_override("font_color", color(IRIS))
 	_apply_speaker()
 	if not _current:
@@ -1308,6 +1322,7 @@ func _show_inter_line() -> void:
 		lbl.text = e.text
 		lbl.set_meta("plain", e.text)
 	lbl.theme_type_variation = UITheme.V_THOUGHT
+	lbl.add_theme_color_override("default_color", UITheme.TEXT.lerp(color(_inter_by), 0.22))
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
 	lbl.gui_input.connect(_on_label_input.bind(lbl))
@@ -1390,10 +1405,11 @@ func set_hint_state(text: String, enabled: bool, tip: String, accent: Color) -> 
 	hint_button.text = text
 	hint_button.disabled = not enabled
 	hint_button.tooltip_text = tip
-	var c := accent if enabled else UITheme.TEXT_DIM
+	# Main supplies investigation color; LYCORIS red is reserved for speech.
+	var c := accent if enabled else UITheme.DISABLED
 	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		hint_button.add_theme_color_override(st, c.lightened(0.25) if st == "font_hover_color" else c)
-	hint_button.add_theme_color_override("font_disabled_color", Color(UITheme.TEXT_DIM, 0.7))
+	hint_button.add_theme_color_override("font_disabled_color", UITheme.DISABLED)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(accent, 0.12 if enabled else 0.0)
 	sb.border_color = Color(accent, 0.75) if enabled else Color(UITheme.TEXT_DIM, 0.35)
@@ -1534,6 +1550,8 @@ func _rebuild_history() -> void:
 			row.add_child(tag)
 		var lbl: RichTextLabel = make_label.call({"text": e.text, "spans": e.spans}, {"kind": "think", "who": e.who, "when": e.get("when", "")})
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if sp != IRIS:
+			lbl.add_theme_color_override("default_color", UITheme.TEXT.lerp(color(sp), 0.22))
 		row.add_child(lbl)
 		_history_labels.append(lbl)
 		_history_list.add_child(row)

@@ -195,7 +195,7 @@ func _draw() -> void:
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	_draw_port(r)
 	if has_focus() and not selected:
-		draw_dashed_line(Vector2(4, size.y + 5), Vector2(size.x - 4, size.y + 5), Color(BoardStyle.SELECT, 0.8), 1.5, 4.0)
+		draw_dashed_line(Vector2(4, size.y + 5), Vector2(size.x - 4, size.y + 5), UITheme.FOCUS, 1.5, 4.0)
 
 
 ## Centre of the ring (local).

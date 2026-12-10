@@ -1,4 +1,35 @@
-# Game UI QA Report — surface separation
+# Game UI QA Report — 三套角色色盤
+
+## 這次範圍與決策
+
+- **design + implement + polish**：解除先前「不換色盤」限制；以下舊表面分離報告保留為歷史，不再限制本次配色。
+- 預設「企業明亮」：冷藍灰設備＋亮珊瑚公司品牌；另有紫靛／薄荷的「霓虹夜班」、冷墨綠／奶油紙字的「紙本檔案」。完整角色 hex 在 `visual-direction-lock.json` 與 `docs/UI說明.md`。
+- UITheme 的 **PRIMITIVES → ROLES → 元件樣式**；35 個角色逐一解析。IRIS 青不再同時代表選取、焦點、成功、調查；全員工共用暖中性泡泡，不按人分色。
+- 亮品牌用於公司副標、標題卡、檔案標頭；調查用琥珀紙色；LYCORIS 紅限發言／其發言紀錄，常駐提示鈕不是紅色。
+- **固定美術元件 token 刻意保留**：`IrisPortrait` 的角色顏料；`BoardStyle` 的軟木、紙、墨、圖釘與紅線。這不是未遷移的按鈕色；板子外框、標題與選取／失敗／焦點跟隨 UI 主題。無新增／生成素材。
+- 參考模式沿用既有 fictional equipment 的穩定空間與明暗；借用 expressive menu 的一致視覺文法支撐公司／AI 身分反差，不複製任何遊戲的紅黑白配色、標誌、字體或動態。
+
+## 驗證與證據
+
+- Godot **4.6.1**；先 `--headless --path . --import`，再所有 **14 個 `tests/*_test.gd`**、`run_story.gd -- prologue`、`ui_smoke.gd`：**16/16 exit 0**。
+- 新增 `tests/palette_test.gd`：全部 35 角色 × 3 主題解析；正文／時間／來源在全部閱讀與 hover 表面 ≥4.5:1；品牌／調查／成功／警告／危險／權限、線索標記、IRIS 回覆／思考、LYCORIS 名牌與狀態文字對比；選取／焦點等角色不混同。正文／時間／次要字矩陣最低值：企業 **4.55:1**、夜班 **5.55:1**、檔案 **4.59:1**。
+- 同一測試在開著板子、檔案及 LYCORIS 插話時即時切換：Token、選項節點與 callback、已擺卡位、草稿、插話紀錄數不變；LYCORIS 結束恢復當前主題 IRIS；經 `Input.parse_input_event` 送 F9，確認 `settings.cfg` 寫入後還原偏好。
+- 舊測試只有兩處期待值隨規格更新：推論解鎖由 IRIS 青改為調查紙色；presence 文字由狀態點色改為較亮語意色。**狀態點原色與形狀完全不動**。
+- 非 headless `tests/screenshot_palettes.gd`：**15 張 PNG＋1 張聯絡表**；每主題 1280×720 聊天選項、板子含疑問／線索／推論、含線索檢視面板、LYCORIS；另有 520×760 聊天選項。
+- **已親自查看**聯絡表全矩陣、企業聊天／板子、夜班板子／LYCORIS、檔案主題聊天／窄版；暖人類與冷 IRIS 可區分，品牌與調查不混同，原尺寸可讀、卡片材質沒被重染、窄版選項仍讓位給探出的頭像。
+- 重截迭代：提高檔案主題次要文字與 LYCORIS 名牌對比；狀態文字另設高對比角色；聯絡表去掉灰色標題底；補上實際劇本的「目前的疑問」，固定各主題的思考紀錄數以利對照。
+- 證據：`tests/screenshots/palettes/contact_sheet.png`（1920×2040，左企業／中夜班／右檔案）；原尺寸 `{corporate,neon,archive}_{chat,board,inspector,lycoris,narrow_chat}.png`；logs 在同目錄 `logs/`。依既有規則 gitignored，可由已提交腳本重現。
+- 字級與版面未縮小，既有 `polish_test.gd` 的 13px 下限及各尺寸輸入／排版回歸全部通過；`git diff --check`、JSON 解析通過。
+
+## 限制
+
+- 這是配色／即時切換的通過證據，**不是全遊戲 production-ready 認證**。既有覆蓋層焦點轉移／hybrid 輸入、快速 resize 的短暫 popup 位置問題與鍵盤 hint 存取欠項仍見下方歷史報告，不在本次重新設計。
+- 只驗證 Windows 桌面鍵鼠與窄視窗；沒有宣稱觸控／手把／螢幕閱讀器支援。本次沒有新增動畫或音效。
+- `project.godot` 進場前已有未提交修改（移除兩個視窗設定），未納入此次提交。
+
+---
+
+# 歷史報告 — surface separation
 
 ## Scope
 

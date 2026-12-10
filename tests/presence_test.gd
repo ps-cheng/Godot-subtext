@@ -95,7 +95,7 @@ func _run() -> void:
 						seen_chen_before = true
 				if st == "online":
 					if hs.text == "帳號狀態：啟用中" and main._header_avatar.presence == "online" \
-							and hs.get_theme_color("font_color") == UITheme.PRESENCE_ONLINE:
+							and hs.get_theme_color("font_color") == UITheme.presence_text_color("online"):
 						seen_chen_after = true
 					# the think line "陳立。帳號狀態：啟用中。" is already shown (IRIS thought box)
 					for e in main.thought_box.entries:

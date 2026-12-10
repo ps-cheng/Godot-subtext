@@ -5,7 +5,7 @@ extends Button
 ## the whole box is the click area), sans text (IRIS's sent outputs are mono
 ## console blocks with a cyan rule), the Token cost in a fixed right-hand
 ## column 「11 Token」 (UITheme.CHOICE_COST_W; free choices leave it empty).
-## Markers stay as before: ◆ cyan = unlocked by deduction, ■ yellow +
+## Marker shapes stay as before: ◆ paper/amber = deduction, ■ gold +
 ## （權限名） = unlocked by a permission. Nothing says which choice is "right".
 ## An option unlocked by a hypothesis shows 「由推論解鎖：<名稱>」 on top the
 ## first time it appears (main.gd decides; unlock_tag).
@@ -17,10 +17,11 @@ const TAG_H := 20.0
 var cost := 0
 var cost_label: Label
 var tag_label: Label
+var _marker_role := ""
 
 
 ## text: the option text with its marker / permission suffix already applied.
-## marker: font colour (◆ cyan / ■ yellow) or null. unlock_tag: "" = none.
+## marker: semantic font colour (◆ investigation / ■ permission) or null. unlock_tag: "" = none.
 func setup(text_: String, cost_: int, affordable: bool, marker = null, unlock_tag := "") -> void:
 	cost = cost_
 	theme_type_variation = UITheme.V_CANDIDATE
@@ -31,6 +32,7 @@ func setup(text_: String, cost_: int, affordable: bool, marker = null, unlock_ta
 	focus_mode = Control.FOCUS_ALL
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	if marker != null:
+		_marker_role = "INVESTIGATION" if marker == UITheme.INVESTIGATION else "PERM"
 		add_theme_color_override("font_color", marker)
 		add_theme_color_override("font_hover_color", Color(marker).lightened(0.3))
 		add_theme_color_override("font_pressed_color", Color(marker).lightened(0.3))
@@ -71,6 +73,23 @@ func setup(text_: String, cost_: int, affordable: bool, marker = null, unlock_ta
 			add_theme_stylebox_override(st, sb)
 		if cost_label != null:
 			cost_label.offset_top = TAG_H
+
+
+func refresh_palette() -> void:
+	if _marker_role != "":
+		var marker := UITheme.resolve(_marker_role)
+		add_theme_color_override("font_color", marker)
+		add_theme_color_override("font_hover_color", marker.lightened(0.3))
+		add_theme_color_override("font_pressed_color", marker.lightened(0.3))
+	if disabled and cost_label != null:
+		cost_label.add_theme_color_override("font_color", UITheme.DANGER)
+	if tag_label != null:
+		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+			# Read the new shared theme, not our old component override.
+			remove_theme_stylebox_override(state)
+			var sb := get_theme_stylebox(state, UITheme.V_CANDIDATE).duplicate() as StyleBox
+			sb.content_margin_top += TAG_H
+			add_theme_stylebox_override(state, sb)
 
 
 func cost_text() -> String:

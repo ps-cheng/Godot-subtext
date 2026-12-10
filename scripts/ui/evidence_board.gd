@@ -75,7 +75,7 @@ func _build() -> void:
 	add_child(scrim)
 
 	_panel = PanelContainer.new()
-	_panel.theme_type_variation = UITheme.V_FILE_PANEL
+	_panel.theme_type_variation = UITheme.V_BOARD_PANEL
 	_panel.clip_contents = true
 	add_child(_panel)
 	var vb := VBoxContainer.new()
@@ -85,7 +85,7 @@ func _build() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	_title = Label.new()
-	_title.theme_type_variation = UITheme.V_HEADING
+	_title.theme_type_variation = UITheme.V_NARRATIVE
 	_count = Label.new()
 	_count.theme_type_variation = UITheme.V_MONO_DIM
 	_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL

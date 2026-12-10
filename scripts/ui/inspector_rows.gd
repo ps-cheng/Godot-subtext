@@ -4,7 +4,7 @@ extends RefCounted
 ## of data has its own look so they never read as the same box:
 ##   clue       — a small clue-coloured chip + name (data: no box, no hover;
 ##                description + source in the tooltip)
-##   hypothesis — ◆ in cyan + name, on a cyan left rule (a conclusion)
+##   hypothesis — ◆ + name on an amber/paper investigation rule (a conclusion)
 ##   file       — a clickable row: type glyph | title + permission | cost or ✓,
 ##                flat until hovered (UITheme.V_FILE_ROW)
 ##   empty      — 「（無）」, dim and compact
@@ -72,7 +72,7 @@ static func file(f: Dictionary, opened: bool, cost: int, perm_text: String) -> B
 	row.add_theme_constant_override("separation", 10)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var glyph := Glyph.new(String(FILE_GLYPH.get(String(f.get("type", "")), "doc")), Color(UITheme.ACCENT, 0.8).lerp(UITheme.TEXT, 0.3), 16.0)
+	var glyph := Glyph.new(String(FILE_GLYPH.get(String(f.get("type", "")), "doc")), UITheme.BRAND, 16.0)
 	glyph.name = "Glyph"
 	row.add_child(glyph)
 	var mid := VBoxContainer.new()
@@ -95,7 +95,7 @@ static func file(f: Dictionary, opened: bool, cost: int, perm_text: String) -> B
 	row.add_child(mid)
 	var right: Control
 	if opened:
-		right = Glyph.new("check", Color(UITheme.ACCENT, 0.7), 14.0)
+		right = Glyph.new("check", UITheme.SUCCESS, 14.0)
 		b.tooltip_text += "\n" + TranslationServer.translate("UI_FILE_OPENED")
 	else:
 		var c := Label.new()

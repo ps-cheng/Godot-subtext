@@ -20,6 +20,8 @@ const PAPER := Color("c9c6bc")
 const PAPER_HYP := Color("c2ae82")
 const PAPER_PHOTO := Color("d4d1c9")
 const PAPER_PRINT := Color("c4c7c4")
+const TAPE := Color(0.80, 0.77, 0.67, 0.88)
+const PHOTO_WELL := Color("0d0f12")
 const PAPER_RULE := Color(0.25, 0.42, 0.62, 0.10)   # index-card ruled lines (faint: less noise under the text)
 const PAPER_RULE_RED := Color(0.70, 0.16, 0.16, 0.38)
 ## Paper grain over the cards (alpha of BoardStyle.grain_texture()).
@@ -50,9 +52,11 @@ const FOCUS_DIM := Color(0.42, 0.42, 0.44)
 ## Card weight (BoardCard): picked-up scale, shadow at rest / lifted.
 const LIFT_SCALE := 0.035
 
-## Selection uses IRIS cyan (the system highlights what you pick), failure red.
-const SELECT := Color("6fd3e0")
-const BAD := Color("e05a5a")
+## UI state edges follow the current theme; paper/thread pigments stay fixed.
+static var SELECT: Color:
+	get: return UITheme.SELECTION
+static var BAD: Color:
+	get: return UITheme.DANGER
 const BAD_PAPER := Color("7a2420")     # paper tint of a failed inference
 
 ## Card geometry.

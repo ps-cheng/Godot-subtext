@@ -16,7 +16,7 @@ const DOT := 0.16         # pupil dot radius / outer radius
 const MIN_GAP := 1.6      # px: the gaps stay visible at sidebar size
 const TWIST := -90.0      # degrees: where the first blade sits
 
-@export var color := Color("6fd3e0"):
+@export var color: Color = UITheme.ACCENT:
 	set(v):
 		color = v
 		queue_redraw()
@@ -32,7 +32,7 @@ func _init() -> void:
 
 
 func tone_2() -> Color:
-	return color_2 if color_2.a > 0.0 else color.lerp(Color("1f6f7a"), 0.42)
+	return color_2 if color_2.a > 0.0 else color.lerp(UITheme.ACCENT_DIM, 0.42)
 
 
 ## The blades (inset by the gap) for a mark of outer radius r centred at c:

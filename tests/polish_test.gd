@@ -135,7 +135,7 @@ func _run() -> void:
 	await _frames(3)
 	btns = box.get_children().filter(func(b): return b is ChoiceButton and not b.is_queued_for_deletion())
 	check(btns[0].cost_label == null and btns[0].cost_text() == "", "02: a free choice leaves the cost column empty")
-	check(btns[1].text.begins_with("◆ ") and btns[1].get_theme_color("font_color") == UITheme.ACCENT, "02: ◆ cyan deduction marker kept")
+	check(btns[1].text.begins_with("◆ ") and btns[1].get_theme_color("font_color") == UITheme.INVESTIGATION, "02: ◆ deduction marker uses investigation token")
 	check(btns[2].text.begins_with("■ ") and btns[2].text.ends_with("（財務系統）") and btns[2].get_theme_color("font_color") == UITheme.PERM, "02: ■ yellow + （權限名） kept (%s)" % btns[2].text)
 	check(btns[3].disabled and btns[3].cost_label.get_theme_color("font_color") == UITheme.WARN, "02: unaffordable: disabled, cost in red")
 	# ---- 10 「由推論解鎖」 the first time only

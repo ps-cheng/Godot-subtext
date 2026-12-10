@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "project": "Subtext — surface separation pass",
+  "project": "Subtext — 三套角色色盤",
   "game_context": {
     "genre": ["text-puzzle", "detective", "cold-thriller"],
     "game_fantasy": "Be IRIS v2, reading employee chats and comparing evidence before spending scarce Tokens on a reply or inference.",
@@ -12,7 +12,7 @@
   "direction": {
     "ui_metaphor": "An internal assistant's cold communications terminal above a private reasoning channel; a separate physical detective board.",
     "material_language": {
-      "primary": "Recessed near-black transcript, matte blue-grey equipment rails and raised draft tray",
+      "primary": "冷暗底的內部通訊設備、暖中性人類泡泡、IRIS 青色私密通道；企業品牌用亮珊瑚／薄荷，推理用琥珀紙色",
       "secondary": "Existing colorful portrait art; cork, paper and red thread exclusively on the evidence board",
       "surface_behavior": "Broad opaque value steps survive greyscale; dark structural gutters, restrained bright rim, small downward shadow only on raised controls and identity card."
     },
@@ -29,17 +29,17 @@
       "localization_notes": "zh_TW primary; existing CJK fallback for mono; no text below 13 logical px; reflow instead of shrinking"
     },
     "palette": {
-      "neutral_surface": "#0c0e11",
-      "text_primary": "#c9ced6",
-      "text_secondary": "#98a1ac",
-      "accent_primary": "#6fd3e0",
-      "focus": "#6fd3e0",
-      "selection": "#6fd3e0",
-      "success": "#6fd3e0",
-      "warning": "#e0c36f",
-      "danger": "#e05a5a",
-      "disabled": "#6b7480",
-      "surface_steps": {"sidebar": "#181e26", "inspector": "#202832", "header": "#28333f", "reasoning": "#182730", "draft_tray": "#25313d", "draft_button": "#303c49"}
+      "source": "scripts/ui/ui_theme.gd：PRIMITIVES → ROLES → build() 元件樣式；所有主題共用角色，不按員工分色",
+      "default": "corporate",
+      "switch": "F9 循環；Prefs.palette 存入 user://settings.cfg 的 ui/palette；無效值回到企業明亮",
+      "intent": "解除舊版不換色盤的限制。冷介面與歡樂企業品牌反差，不把整個畫面硬性一色一義；形狀、字體、位置及文字仍共同傳意。",
+      "themes": {
+        "corporate": {"name": "企業明亮", "description": "推薦預設：清楚的藍灰設備＋亮珊瑚企業字標，保留冷驚悚與親切吉祥物的反差", "base": "#10151d", "iris": "#7cdeea", "brand": "#ffad82", "human_bubble": "#40332e", "iris_bubble": "#15343e", "investigation": "#f2d29b", "lycoris": "#ff7c94", "text": "#f5f0e7", "focus": "#d5baff", "selection": "#9ebeff", "success": "#99e0af", "warning": "#ffe078", "danger": "#ffa79f", "disabled": "#beb8b1"},
+        "neon": {"name": "霓虹夜班", "description": "紫靛設備＋薄荷企業色，IRIS 電青與玫瑰色 LYCORIS 在夜班環境更突出；不新增泛光", "base": "#10101e", "iris": "#69e7f2", "brand": "#8cf0c6", "human_bubble": "#403039", "iris_bubble": "#12323e", "investigation": "#ffd49c", "lycoris": "#ff819f", "text": "#f6efff", "focus": "#e0b5ff", "selection": "#a7afff", "success": "#b8ed8c", "warning": "#f9ed89", "danger": "#ffb49a", "disabled": "#beb2d0"},
+        "archive": {"name": "紙本檔案", "description": "冷墨綠設備配奶油紙字、暖砂泡泡、褪色桃色品牌；仍是暗介面而非全畫面棕紙", "base": "#111a1d", "iris": "#91d8dc", "brand": "#e9b597", "human_bubble": "#413c30", "iris_bubble": "#203b40", "investigation": "#e7ce99", "lycoris": "#ffa0b2", "text": "#f4efdf", "focus": "#c4c6ff", "selection": "#a7c9df", "success": "#b6d7a7", "warning": "#f5dda0", "danger": "#f3b5a8", "disabled": "#c1c3b3"}
+      },
+      "boundaries": ["IRIS 青色用於標誌、回覆與思考；公司副標、檔案標頭及章節卡用 BRAND", "全員工共用一種暖中性泡泡，不能按人分配訊息色", "線索、推論、疑問與推論板外框用琥珀紙色；軟木、紙卡、紅線及角色插畫為固定材質／美術元件 token", "LYCORIS 紅僅用在它的發言與發言紀錄；常駐提示鈕用調查色", "狀態點原色與形狀不動；狀態文字用較亮的語意色，避免灰／紅字在新標題底上失去對比"],
+      "contrast": "正文與時間／來源至少 4.5:1；13px 下限不變。palette_test.gd 掃描全部角色與三套色盤的正文、控制項、線索標記、AI 名牌與狀態文字組合。"
     },
     "icon_language": {"style": "outline", "stroke_or_weight": "Reuse existing procedural Glyph family and brand aperture", "perspective": "front-facing", "detail_level": "Existing 16px tool/file icons; no new icon assets"},
     "motion_tone": {"navigation": "Existing restrained fades through Motion.t", "press": "Depth compression via removal of shadow; no layout shift", "panel": "Existing quick fades, instant with R", "reward": "Existing board lamp focus only on successful inference"},
@@ -51,11 +51,11 @@
     "subtitle_zone": "Full-width bottom IRIS private reasoning zone, existing height ratios preserved",
     "touch_zones": []
   },
-  "accessibility": {"minimum_text_strategy": "13 logical px minimum; stamps use existing brighter STAMP token", "non_color_cues": true, "reduced_motion": true, "large_text": "supported via existing Ctrl +/-/0 scale and responsive layout", "contrast_modes": ["No new mode; static hierarchy checked in greyscale and blur"]},
+  "accessibility": {"minimum_text_strategy": "13 logical px minimum; stamps use existing brighter STAMP token", "non_color_cues": true, "reduced_motion": true, "large_text": "supported via existing Ctrl +/-/0 scale and responsive layout", "contrast_modes": ["三套角色色盤共用 ≥4.5:1 正文／資料對比，保留位置、圖形及文字提示，不以顏色單獨傳意"]},
   "reference_patterns": [
     {"case_id": "dead-space-diegetic-hud", "use": "Fictional instrument surfaces with stable spatial anchors and explicit overlay ownership; depth supporting tension without extra chrome", "reject": "Holograms, suit displays, camera/world-space UI, branded geometry"},
     {"case_id": "slay-the-spire-card-feedback", "use": "Keep costs visible before commit; make unsent choices physically distinct from sent messages; preserve disabled feedback and stable geometry", "reject": "Card frames, hand curves, energy symbols, fantasy ornament and large hover lift"}
   ],
   "assumptions": ["Task class audit + polish; retain Godot Control/Theme architecture", "No generated/replaced art is needed or authorized; all existing assets retained", "Desktop keyboard/mouse is the current target; narrow viewport is responsive coverage, not a touch/gamepad shipping claim"],
-  "deliberate_exceptions": ["Do not redesign semantic palette, portraits, presence, message alignment, corkboard or IRIS-zone composition", "No audit/token glitch effects", "Existing focus/input debt outside this surface pass is reported, not a claim of production readiness"]
+  "deliberate_exceptions": ["重做語意色盤；保留頭像插畫、狀態點、訊息左右對齊、軟木材質與 IRIS 區版面", "No audit/token glitch effects", "Existing focus/input debt outside this surface pass is reported, not a claim of production readiness"]
 }
