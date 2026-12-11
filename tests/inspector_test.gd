@@ -50,9 +50,11 @@ func _run() -> void:
 	check(main.get_node("%TokenValue").text == str(gs.tokens()) and main.get_node("%TokenMax").text.begins_with("/"), "token meter: value + max (%s %s)" % [main.get_node("%TokenValue").text, main.get_node("%TokenMax").text])
 
 	# ---- tool row
-	var tools: Array = [main.get_node("%MarkButton"), main.get_node("%CaptureButton"), main.get_node("%BoardButton"), main.support_button]
-	check(tools.all(func(t): return t is ToolTile and t.get_parent() == main.get_node("%Tools")), "mark / capture / board / support are tool tiles in one row")
-	check(tools[3].key_hint == "Q" and tools[3].text.contains(str(gs.HINT_COST)), "support tile: key Q, shows the hint cost (%s)" % tools[3].text)
+	var tools: Array = [main.get_node("%MarkButton"), main.get_node("%CaptureButton"), main.get_node("%BoardButton")]
+	check(tools.all(func(t): return t is ToolTile and t.get_parent() == main.get_node("%Tools")), "mark / capture / board are the three tool tiles in one row")
+	check(main.get_node("%Tools").get_child_count() == 3 and main.get_node("%Tools") is HBoxContainer, "tool row: exactly three tiles, one row (no 支援 tile)")
+	var hb: HelpButton = main.support_button
+	check(hb.get_parent() == main.get_node("%HeadRow") and hb.text.contains("助手") and hb.text.contains(str(gs.HINT_COST)), "「助手」 button sits in the 檢視 header row (%s)" % hb.text)
 	check(tools.all(func(t): return t.text != "" and t.tooltip_text != "" and t.key_hint != ""), "tiles: short label + key hint + full tooltip")
 	check(tools[0].tooltip_text == TranslationServer.translate("UI_MARK") and tools[2].key_hint == "Tab", "tooltips keep the full action names / shortcuts")
 	tools[1].pressed.emit()
@@ -104,6 +106,10 @@ func _run() -> void:
 			await _frames(4)
 		var ins: Rect2 = _rect(main.inspector)
 		var inner_right := ins.end.x - 8.0
+		if main.current_mode() != UITheme.Layout.NARROW:
+			var hr := _rect(hb)
+			var hh := _rect(main.get_node("%HeadRow"))
+			check(hr.end.x <= ins.end.x - 8.0 + 0.5 and hr.position.y >= ins.position.y + 4.0 and hh.encloses(hr) and hr.size.x < 120.0 and hr.size.y < 40.0, "%s: 「助手」 at the top-right of the inspector, inside, not on the border (%s in %s)" % [tag, hr, ins])
 		var all_rows: Array = clue_list.get_children() + hyp_list.get_children() + file_list.get_children().filter(func(c): return not c.is_queued_for_deletion()) + tools
 		check(all_rows.all(func(c): return _rect(c).position.x >= ins.position.x and _rect(c).end.x <= inner_right + 0.5), "%s: rows + tools inside the inspector" % tag)
 		var ok_tiles := true

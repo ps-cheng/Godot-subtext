@@ -1,14 +1,14 @@
 extends SceneTree
 ## Visual check (NOT headless) of LYCORIS's support panel (SupportPanel) and
-## the 「支援」 tool tile -> tests/screenshots/support/:
+## the 「助手」 button -> tests/screenshots/support/:
 ##   support_<palette>_<w>x<h>        the panel open with a hint (lin_marks, all
 ##                                    lines shown), choices up; bloom at 1280x720
 ##                                    and 520x760, nightshift + risograph at both
 ##   support_none_bloom_1280x720      a 'nothing new' answer (one line, ▼ 關閉)
-##   support_tools_bloom_<w>x<h>      the inspector with the panel closed (tool
-##                                    row: 4 tiles; 1024x720 = MEDIUM, 2 x 2)
+##   support_tools_bloom_<w>x<h>      the inspector with the panel closed (3 tool
+##                                    tiles + 「助手」 top-right; 520x760: header row)
 ##   support_logo_zoom_<palette>      the panel header, 4x (logo mark detail)
-##   support_tile_zoom_bloom          the tool row, 3x (the 支援 glyph)
+##   support_tile_zoom_bloom          the 檢視 header row, 4x (the 助手 button)
 ##   support_mark_sizes               LycorisMark at 16 / 20 / 22 / 32 / 64 / 128 px
 ##                                    on each palette's panel + header band (1x, then 3x)
 ##   Godot_console.exe --path . -s res://tests/screenshot_support.gd
@@ -94,11 +94,11 @@ func _run() -> void:
 		main.popups.clear()
 		var img := await _shot("support_tools_bloom")
 		if s.x == 1280:
-			var tr_ := Rect2i(main.get_node("%Tools").get_global_rect().grow(6.0))
-			_zoom(img, tr_, 3, "support_tile_zoom_bloom")
+			var tr_ := Rect2i(main.get_node("%HeadRow").get_global_rect().grow(10.0))
+			_zoom(img, tr_, 4, "support_tile_zoom_bloom")
 	for pal in ["bloom", "nightshift", "risograph"]:
 		main.apply_palette(pal, false)
-		for s in [Vector2i(1280, 720), Vector2i(520, 760)]:
+		for s in [Vector2i(1280, 720), Vector2i(1024, 720), Vector2i(520, 760)]:
 			root.size = s
 			await _frames(10)
 			await main._scroll_to_bottom()

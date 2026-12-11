@@ -3,7 +3,7 @@ extends RefCounted
 ## The hint agent (working name LYCORIS, 彼岸花): an older company AI the
 ## player can ask about THE CONVERSATION BEING VIEWED. Spec: docs/機制構想.md
 ## 「提示 agent」, authoring: docs/寫作指南.md「提示」.
-##   - persistent button: the 4th inspector tool tile 「支援 · 20」 (key Q;
+##   - persistent button: the 「助手 · 20」 button (top-right of the inspector) (key Q;
 ##     narrow: 「支援」 in the chat header next to 推論板 / 檢視); always
 ##     clickable except while LYCORIS's panel is open / the chapter-end overlay
 ##   - ONE hint per @hint entry, one cost (GameState.HINT_COST):

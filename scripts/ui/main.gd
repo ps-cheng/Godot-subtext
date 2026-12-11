@@ -121,8 +121,8 @@ var _question_label: Label
 var _updating_questions := false
 var _hint_lines: HintAgent         # LYCORIS's in-character lines (lycoris_lines.txt), loaded on first use
 var support: SupportPanel          # LYCORIS's side panel (hints); over the inspector column / narrow drawer area
-var support_button: ToolTile       # inspector tool row: 「支援 · 20」 (Q)
-var support_toggle: Button         # narrow: chat header, next to 推論板 / 檢視
+var support_button: HelpButton     # wide: right end of the inspector's 「檢視」 row: 「助手 · 20」 (Q)
+var support_toggle: HelpButton     # narrow: right end of the chat header's button row
 
 
 func _ready() -> void:
@@ -306,8 +306,6 @@ func _apply_layout(passes := 2) -> void:
 		inspector.size = Vector2(iw, zt)
 	toggle_row.visible = narrow
 	drawer_close.visible = narrow
-	# tool tiles: one row of four; MEDIUM's narrower column fits them 2 x 2
-	(%Tools as GridContainer).columns = 2 if mode == UITheme.Layout.MEDIUM else 4
 	_title_card.position = chat_panel.position
 	_title_card.size = chat_panel.size
 
@@ -745,8 +743,8 @@ func _view_session(entry: Dictionary) -> void:
 
 
 # ---------------------------------------------------------------- hint agent (LYCORIS)
-# Buttons: support_button (4th inspector tool tile 「支援 · 20」, key Q) and,
-# narrow, support_toggle (chat header). Data: @hint lines (HintAgent.pick) +
+# Buttons: support_button (「助手 · 20」, right end of the inspector's 「檢視」 row, key Q) and,
+# narrow, support_toggle (right end of the chat header's button row). Data: @hint lines (HintAgent.pick) +
 # story/<lang>/lycoris_lines.txt (the "nothing new" lines). Cost:
 # GameState.HINT_COST (one hint, no tiers). Shown in LYCORIS's own side panel
 # (SupportPanel), never in the IRIS zone.
@@ -761,20 +759,15 @@ func _build_support() -> void:
 	root_area.move_child(support, thought_box.get_index())
 	support.closed.connect(_refresh_hint)
 	support.close_button.tooltip_text = tr("UI_SUPPORT_CLOSE_TIP")
-	support_button = ToolTile.new()
+	support_button = HelpButton.new()
 	support_button.name = "SupportButton"
-	support_button.glyph = "support"
-	support_button.key_hint = "Q"
-	support_button.focus_mode = Control.FOCUS_ALL
-	support_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	support_button.pressed.connect(request_hint)
-	%Tools.add_child(support_button)
-	support_toggle = Button.new()
+	%HeadRow.add_child(support_button)
+	support_toggle = HelpButton.new()
 	support_toggle.name = "SupportToggle"
-	support_toggle.focus_mode = Control.FOCUS_ALL
 	support_toggle.pressed.connect(request_hint)
 	toggle_row.add_child(support_toggle)
-	toggle_row.move_child(support_toggle, 0)
+	toggle_row.move_child(support_toggle, toggle_row.get_child_count() - 1)
 
 
 ## The panel's rect: the inspector column (same rect); narrow: the drawer
@@ -799,7 +792,7 @@ func support_covers_chat() -> bool:
 	return support != null and support.is_open() and _mode == UITheme.Layout.NARROW
 
 
-## The hint button the player sees: the tool tile, or (narrow) the header button.
+## The hint button the player sees: the inspector's 「助手」, or (narrow) the header button.
 func hint_button() -> Button:
 	return support_toggle if _mode == UITheme.Layout.NARROW else support_button
 
@@ -1955,7 +1948,7 @@ func _refresh_inspector() -> void:
 	board_button.text = tr("UI_TOOL_BOARD")
 	board_button.tooltip_text = tr("UI_BOARD")
 	board_toggle.text = tr("UI_BOARD_TITLE")
-	_refresh_hint()   # the 「支援 · 20」 tile + narrow header button
+	_refresh_hint()   # the 「助手 · 20」 button (inspector row / narrow header)
 	_clear_now(clue_list)
 	for id in GameState.clues.keys():
 		var d := GameState.clue_def(id)

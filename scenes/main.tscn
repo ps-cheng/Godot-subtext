@@ -233,8 +233,15 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 18
 
-[node name="InspectorIdentity" type="Label" parent="Root/Inspector/InspectorScroll/Pad/VBox"]
+[node name="HeadRow" type="HBoxContainer" parent="Root/Inspector/InspectorScroll/Pad/VBox"]
+unique_name_in_owner = true
 layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="InspectorIdentity" type="Label" parent="Root/Inspector/InspectorScroll/Pad/VBox/HeadRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
 theme_type_variation = &"Section"
 text = "UI_INSPECTOR"
 
@@ -276,12 +283,10 @@ custom_minimum_size = Vector2(0, 4)
 layout_mode = 2
 show_percentage = false
 
-[node name="Tools" type="GridContainer" parent="Root/Inspector/InspectorScroll/Pad/VBox"]
+[node name="Tools" type="HBoxContainer" parent="Root/Inspector/InspectorScroll/Pad/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/h_separation = 6
-theme_override_constants/v_separation = 6
-columns = 4
+theme_override_constants/separation = 6
 
 [node name="MarkButton" type="Button" parent="Root/Inspector/InspectorScroll/Pad/VBox/Tools"]
 unique_name_in_owner = true

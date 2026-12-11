@@ -91,7 +91,7 @@ TOAST_CAPTURE_DUP,已經擷取過了。,Already captured.
 UI_TOOL_MARK,標記,Mark
 UI_TOOL_CAPTURE,擷取,Capture
 UI_TOOL_BOARD,推論板,Board
-UI_TOOL_SUPPORT,支援 · %d,Help · %d
+UI_TOOL_SUPPORT,助手 · %d,Helper · %d
 UI_PERM_NONE,無需權限,No permission needed
 UI_FILE_OPENED,✓ 已開啟（再次開啟免費）,✓ Opened (reopening is free)
 UI_CHOICE_COST,%d Token,%d tokens

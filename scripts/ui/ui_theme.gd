@@ -417,6 +417,7 @@ const V_BADGE := &"Badge"              # PanelContainer: count pill next to a he
 const V_BADGE_LABEL := &"BadgeLabel"   # Label: the count (XS mono accent)
 const V_TOKEN_VALUE := &"TokenValue"   # Label: token meter number (L mono accent bold)
 const V_TOOL := &"Tool"                # Button: tool tile (glyph + key + short label)
+const V_HELP := &"Help"                # Button: LYCORIS's 「助手」 button (accent fill, square corners)
 const V_LIST_ITEM := &"ListItem"       # Label: clue / file name (M)
 const V_HYP_ROW := &"HypRow"           # PanelContainer: hypothesis (investigation left rule)
 const V_HYP_MARK := &"HypMark"         # Label: the ◆ before a hypothesis
@@ -634,6 +635,17 @@ static func build() -> Theme:
 	t.set_stylebox("pressed", V_TOOL, _tool_box(PANEL_2, SELECTION))
 	t.set_stylebox("disabled", V_TOOL, _tool_box(PANEL, LINE))
 	t.set_stylebox("focus", V_TOOL, _focus_box())
+	t.set_type_variation(V_HELP, "Button")
+	t.set_font_size("font_size", V_HELP, FS_S)
+	t.set_font("font", V_HELP, sans(WEIGHT_BOLD))
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		t.set_color(k, V_HELP, help_ink(false))
+	t.set_color("font_disabled_color", V_HELP, help_ink(true))
+	t.set_stylebox("normal", V_HELP, _help_box(LYCORIS, LYCORIS.darkened(0.25)))
+	t.set_stylebox("hover", V_HELP, _help_box(LYCORIS.lightened(0.12) if not is_light() else LYCORIS.lightened(0.14), TEXT))
+	t.set_stylebox("pressed", V_HELP, _help_box(LYCORIS.darkened(0.2), LYCORIS.darkened(0.4)))
+	t.set_stylebox("disabled", V_HELP, _help_box(PANEL, LYCORIS.lerp(PANEL, 0.55)))
+	t.set_stylebox("focus", V_HELP, _focus_box())
 	t.set_type_variation(V_FILE_ROW, "Button")
 	var fr_n := _rule_box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 2, 8)
 	var fr_h := _rule_box(HEADER, BRAND, 2, 8)
@@ -797,6 +809,24 @@ static func _choice_box(bg: Color, border: Color, lifted: bool) -> StyleBoxFlat:
 
 
 ## Tool tile: rounded, room on top for the glyph + key hint (ToolTile).
+## 「助手」 button: square corners (<= 3px), room on the left for the mark.
+static func _help_box(bg: Color, border: Color) -> StyleBoxFlat:
+	var s := box(bg, mini(int(finish("radius")), 3), border, 10)
+	s.content_margin_left = 8 + 16 + 6
+	s.content_margin_right = 10
+	s.content_margin_top = 4
+	s.content_margin_bottom = 4
+	return s
+
+
+## Ink on the 「助手」 button's fill: dark on a light fill, light on a dark one
+## (the LYCORIS accent is dark red on bloom, light pink on nightshift).
+static func help_ink(dim: bool) -> Color:
+	if dim:
+		return LYCORIS.lerp(PANEL, 0.45)
+	return Color(0.1, 0.05, 0.07) if LYCORIS.get_luminance() > 0.45 else Color(1, 0.97, 0.98)
+
+
 static func _tool_box(bg: Color, border: Color) -> StyleBoxFlat:
 	var s := box(bg, finish("radius"), border, 9)
 	s.content_margin_top = 30

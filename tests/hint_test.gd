@@ -7,8 +7,8 @@ extends SceneTree
 ##   - HintAgent.pick: per-session scoping (角色 / 角色#N), phase rules
 ##     (anchored: choice or pause; no anchor: choice only), replay
 ##   - the in-character line pools (lycoris_lines.txt): no repeats in a row
-##   - the real UI: the 4th inspector tool tile 「支援 · 20」 (Q; narrow: the
-##     chat header button) is always clickable (except while the panel is open
+##   - the real UI: the 「助手 · 20」 button (Q) at the right end of the inspector's
+##     「檢視」 row (narrow: right end of the chat header's button row) is always clickable (except while the panel is open
 ##     / chapter end); LYCORIS answers in its own side panel (SupportPanel)
 ##     that slides in over the inspector column (same rect) and never touches
 ##     the IRIS zone (no portrait swap, no red zone, not in IRIS's history);
@@ -180,13 +180,16 @@ func _run() -> void:
 	gs.text_speed = 0.02
 	var tb: ThoughtBox = main.thought_box
 	var sp: SupportPanel = main.support
-	var hb: Button = main.support_button
+	var hb: HelpButton = main.support_button
 	check(await _until_choices(main), "first choice (lin's greeting)")
-	# the button: 4th tool tile in the inspector tool row, key Q, shows the cost
+	# the button: 「助手 · 20」 at the right end of the inspector's 檢視 row, shows the cost
 	var tools: Control = main.get_node("%Tools")
-	check(hb is ToolTile and hb.get_parent() == tools and hb.get_index() == 3 and tools.get_child_count() == 4, "hint button = the 4th tool tile in the inspector tool row")
-	check(hb.key_hint == "Q" and hb.glyph == "support" and hb.is_visible_in_tree(), "tile: key Q + the LYCORIS glyph, visible")
-	check(not hb.disabled and hb.text.contains("20") and hb.text.contains("支援") and hb.tooltip_text.contains("Q"), "always clickable, shows the one cost (%s)" % hb.text)
+	check(hb.get_parent() == main.get_node("%HeadRow") and tools.get_child_count() == 3 and hb.is_visible_in_tree(), "hint button = 「助手」 in the inspector's header row; the tool row stays 3 tiles")
+	var ihr := Rect2(main.inspector.position, main.inspector.size)
+	var bhr := hb.get_global_rect()
+	check(ihr.encloses(bhr.grow(-1.0)) and bhr.end.x <= ihr.end.x - 6.0 and bhr.position.y >= ihr.position.y + 4.0, "button inside the panel, clear of its border (%s in %s)" % [bhr, ihr])
+	check(hb.get_theme_stylebox("normal") is StyleBoxFlat and (hb.get_theme_stylebox("normal") as StyleBoxFlat).bg_color == UITheme.LYCORIS and (hb.get_theme_stylebox("normal") as StyleBoxFlat).get_corner_radius(CORNER_TOP_LEFT) <= 3, "LYCORIS accent fill, square corners")
+	check(not hb.disabled and hb.text.contains("20") and hb.text.contains("助手") and hb.tooltip_text.contains("Q"), "always clickable, shows the one cost (%s)" % hb.text)
 	check(not "hint_button" in tb and not tb.has_method("interject") and not tb.has_signal("hint_requested"), "the IRIS zone has no hint button / interjection API any more")
 	check(not sp.is_open() and not sp.visible, "panel closed at start")
 	check(not gs.seen_refs.has("lin_seat") and main.hint_phase() == "choice", "lin_seat not shown yet, phase choice")
@@ -378,7 +381,8 @@ func _run() -> void:
 	await _frames(8)
 	check(main.current_mode() == UITheme.Layout.NARROW, "narrow mode")
 	var st: Button = main.support_toggle
-	check(main.hint_button() == st and st.get_parent() == main.toggle_row and st.is_visible_in_tree() and st.text.contains("20"), "narrow: 「%s」 in the chat header next to 推論板 / 檢視" % st.text)
+	check(main.hint_button() == st and st.get_parent() == main.toggle_row and st.is_visible_in_tree() and st.text.contains("20") and st.text.contains("助手") and st is HelpButton, "narrow: 「%s」 in the chat header button row" % st.text)
+	check(st.get_index() == main.toggle_row.get_child_count() - 1 and st.get_global_rect().end.x >= main.board_toggle.get_global_rect().end.x, "...at the right end (top-right) of that row")
 	check(main.toggle_row.get_children().has(main.board_toggle) and main.toggle_row.get_children().has(main.drawer_toggle), "...beside the board / inspector toggles")
 	var row_r := Rect2(main.toggle_row.get_global_rect())
 	check(st.get_global_rect().end.x <= main.chat_panel.get_global_rect().end.x + 0.5 and row_r.end.x <= main.size.x + 0.5, "header buttons fit the chat header (%s)" % row_r)
